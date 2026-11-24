@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#648400">
+<title>SC BILLIARDS</title>
+<link rel="stylesheet" href="styles/style.css">
+<script defer src="src/game/physics.js"></script>
+<script defer src="src/game/super.js"></script>
+<script defer src="src/game/rules.js"></script>
+<script defer src="src/game/match.js"></script>
+<script defer src="src/ui/balls-webgl.js"></script>
+<script defer src="src/ui/game.js"></script>
+</head>
+<body>
+<main id="stage">
+<section id="title-screen">
+<input id="player-name" aria-label="Player name" maxlength="10" value="Player" autocomplete="off" spellcheck="false">
+<h1>SC BILLIARDS</h1>
+<div class="title-actions"><button class="icon music" aria-label="BGM"><img src="assets/icon/bgm-on.svg" alt=""></button><div class="segments"><button id="english" aria-pressed="true">English</button><button id="japanese" aria-pressed="false">日本語</button></div></div>
+<canvas id="diagram" width="360" height="180" aria-label="Rack preview"></canvas>
+<div class="segments rule-select"><button data-rule="8" aria-pressed="true">8–Ball</button><button data-rule="9" aria-pressed="false">9–Ball</button></div>
+<div class="segments variant-select"><button data-variant="normal" aria-pressed="true">NORMAL</button><button data-variant="super" aria-pressed="false">SUPER</button></div>
+<div class="modes"><button data-mode="cpu">VS CPU</button><button data-mode="local">LOCAL</button><button data-mode="online">ONLINE</button><button data-mode="practice">PRACTICE</button></div>
+<p id="title-message" role="status"></p>
+</section>
+<section id="game-screen" hidden>
+<canvas id="table" width="1080" height="720" aria-label="Billiards table"></canvas>
+<canvas id="ball-layer" width="1080" height="720" aria-hidden="true"></canvas>
+<canvas id="front-layer" width="1080" height="720" aria-hidden="true"></canvas>
+<span id="mode-label"></span>
+<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button class="icon music" aria-label="BGM"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
+<button id="impact" aria-label="Cue ball strike point"><span id="impact-dot"></span></button>
+<button id="power" aria-label="Drag down to shoot"><canvas id="power-art" width="44" height="426"></canvas></button><span id="power-label">POWER</span>
+<div id="left-player" class="player"><span class="name"></span><span class="clock"></span></div>
+<div id="right-player" class="player"><span class="name"></span><span class="clock"></span></div>
+<div id="remaining"><span id="low-owner"></span><div id="balls"></div><span id="high-owner"></span></div>
+<p id="message" role="status" aria-live="polite"></p>
+<button id="again" hidden></button>
+</section>
+<div id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="question"><p id="question"></p><button id="cancel"></button><button id="confirm"></button></div></div>
+</main>
+</body>
+</html>
