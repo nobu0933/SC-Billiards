@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Magnetic field: four cardinal gaps</title>
+  <defs>
+    <filter id="bloom" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="3"/></filter>
+    <path id="arcs" d="M58.74 35.76 A27 27 0 0 1 35.76 58.74 M28.24 58.74 A27 27 0 0 1 5.26 35.76 M5.26 28.24 A27 27 0 0 1 28.24 5.26 M35.76 5.26 A27 27 0 0 1 58.74 28.24"/>
+  </defs>
+  <g fill="none" stroke-linecap="round">
+    <use href="#arcs" stroke="#b97d85" stroke-width="12" opacity=".7" filter="url(#bloom)"/>
+    <use href="#arcs" stroke="#b97d85" stroke-width="5.6"/>
+    <use href="#arcs" stroke="#f8dce0" stroke-width="3.2"/>
+  </g>
+</svg>

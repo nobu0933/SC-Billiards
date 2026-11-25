@@ -7,8 +7,8 @@
     return (Math.random()*2-1)*initialAimVariation;
   }
   class Match {
-    constructor(rule,mode,name,variant='normal'){
-      this.state={rule,mode,name,variant,balls:R.rack(rule),holes:[],turn:0,groups:[null,null],break:true,winner:null,ballInHand:true};
+    constructor(rule,mode,name,variant='normal',mergeSpeed='sum',breakHoles='on'){
+      this.state={rule,mode,name,variant,mergeSpeed,breakHoles,balls:R.rack(rule),holes:[],turn:0,groups:[null,null],break:true,winner:null,ballInHand:true};
       if(variant==='super')for(const b of this.state.balls)if(b.id)b.kind='electron';
       this.history=[];this.pocketEffects=[];this.phase='placing';this.angle=0;this.power=0;this.impact={x:0,y:0};this.message='place';this.deadline=Date.now()+60000;
       this.aimOffset=randomAimOffset();this.aim();this.accumulator=0;this.shotSeconds=60;
@@ -41,7 +41,7 @@
     }
     launch(){
       const power=this.pendingPower;
-      this.events={first:null,rail:false,breakRails:new Set(),pots:[]};
+      this.events={first:null,rail:false,breakRails:new Set(),pots:[],falls:[]};
       const b=this.state.balls[0],speed=80+Math.max(0,Math.min(1,power))*1520;
       b.vx=Math.cos(this.angle)*speed;b.vy=Math.sin(this.angle)*speed;
       const spin=-this.pendingImpactY*1.5*speed/P.T.radius;
@@ -49,12 +49,22 @@
       this.phase='moving';this.power=0;this.message='moving';this.accumulator=0;
     }
     respot(id){
-      const b=this.state.balls.find(b=>b.id===id);b.sunk=true;
+      let b=this.state.balls.find(b=>b.id===id&&b.sunk&&!b.ids);
+      if(!b){
+        b=P.ball(id,P.grid.footX,P.grid.centerY);
+        b.sunk=true;
+        this.state.balls.push(b);
+      }
+      if(this.state.variant==='super'){
+        b.kind='electron';
+        b.ids=null;
+        b.generated=false;
+      }
       for(let offset=0;offset<760;offset++){
         for(const direction of [1,-1]){
           const x=P.grid.footX+direction*offset;
           if(this.state.variant==='super'?PoolSuper.valid(this.state,x,P.grid.centerY):P.valid(this.state.balls,x,P.grid.centerY)){
-            Object.assign(b,{x,y:P.grid.centerY,sunk:false,fall:null,vx:0,vy:0,wx:0,wy:0});return;
+            Object.assign(b,{x,y:P.grid.centerY,sunk:false,fall:null,vx:0,vy:0,wx:0,wy:0,wz:0,q:[1,0,0,0]});return;
           }
         }
       }
@@ -62,6 +72,8 @@
     finish(now=Date.now()){
       const s=this.state,result=R.evaluate(this.before,s.balls,this.events);
       Object.assign(s,{turn:result.turn,groups:result.groups,winner:result.winner,break:false,ballInHand:Boolean(result.foul)});
+      s.balls[0].magneticCue=s.variant==='super'&&s.mode!=='practice'&&Boolean(result.foul)&&s.winner===null;
+      s.balls[0].magneticContact=null;
       result.respot.forEach(id=>this.respot(id));
       if(s.winner!==null){this.phase='ended';this.message='ended';return;}
       const c=s.balls[0];
@@ -94,10 +106,11 @@
       this.accumulator+=dt;
       const fixed=1/480;
       while(this.accumulator>=fixed){
-        const priorPots=this.events.pots.length;
+        const priorPots=this.events.pots.length,priorFalls=this.events.falls.length;
         if(this.state.variant==='super')PoolSuper.step(this.state,fixed,this.events);
         else P.step(this.state.balls,fixed,this.events);
-        for(const id of this.events.pots.slice(priorPots)){
+        if(this.state.variant==='super')this.pocketEffects.push(...this.events.falls.slice(priorFalls));
+        else for(const id of this.events.pots.slice(priorPots)){
           const ball=this.state.balls.find(b=>b.id===id);
           if(ball?.fall)this.pocketEffects.push({...ball,q:[...ball.q],fall:ball.fall});
         }

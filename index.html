@@ -22,6 +22,8 @@
 <canvas id="diagram" width="360" height="180" aria-label="Rack preview"></canvas>
 <div class="segments rule-select"><button data-rule="8" aria-pressed="true">8–Ball</button><button data-rule="9" aria-pressed="false">9–Ball</button></div>
 <div class="segments variant-select"><button data-variant="normal" aria-pressed="true">NORMAL</button><button data-variant="super" aria-pressed="false">SUPER</button></div>
+<div class="merge-setting" hidden><span>PAIR SPEED</span><div class="segments merge-select"><button data-merge-speed="sum" aria-pressed="true">SUM</button><button data-merge-speed="average" aria-pressed="false">AVERAGE</button></div></div>
+<div class="break-hole-setting" hidden><span>BREAK HOLES</span><div class="segments break-hole-select"><button data-break-holes="on" aria-pressed="true">ON</button><button data-break-holes="off" aria-pressed="false">OFF</button></div></div>
 <div class="modes"><button data-mode="cpu">VS CPU</button><button data-mode="local">LOCAL</button><button data-mode="online">ONLINE</button><button data-mode="practice">PRACTICE</button></div>
 <p id="title-message" role="status"></p>
 </section>

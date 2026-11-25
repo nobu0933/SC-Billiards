@@ -67,7 +67,11 @@
 			.flatMap((b) => b.ids || [b.id]);
 		if (state.rule === 9) return live.length ? [Math.min(...live)] : [];
 		const g = state.groups[state.turn];
-		if (!g) return live.filter((id) => id !== 8);
+		if (!g) {
+			const objectBalls = live.filter((id) => id !== 8);
+			return objectBalls.some((id) => group(id) === 'low') &&
+				objectBalls.some((id) => group(id) === 'high') ? objectBalls : [8];
+		}
 		const own = live.filter((id) => id !== 8 && group(id) === g);
 		return own.length ? own : [8];
 	}

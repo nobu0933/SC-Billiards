@@ -8,8 +8,10 @@ h1{position:absolute;top:57px;left:0;width:100%;margin:0;text-align:center;font-
 #diagram{position:absolute;left:100px;top:160px;width:352px;height:180px}
 .rule-select{position:absolute;left:93px;top:367px;width:363px}.rule-select button{width:50%;font-weight:700}
 .variant-select{position:absolute;left:565px;top:367px;width:300px}.variant-select button{width:50%;font-weight:700}
+.merge-setting{position:absolute;left:565px;top:425px;width:300px;text-align:center;font-size:16px;font-weight:700;color:#e6ccb5}.merge-setting[hidden]{display:none}.merge-select{margin-top:8px}.merge-select button{width:50%;font-size:17px;font-weight:700}
+.break-hole-setting{position:absolute;left:565px;top:505px;width:300px;text-align:center;font-size:16px;font-weight:700;color:#e6ccb5}.break-hole-setting[hidden]{display:none}.break-hole-select{margin-top:8px}.break-hole-select button{width:50%;font-size:17px;font-weight:700}
 .modes{position:absolute;left:93px;top:448px;width:363px;display:grid;gap:19px}.modes button{height:44px;font-weight:700}
-#title-message{position:absolute;left:505px;top:440px;width:490px;font-size:19px}
+#title-message{position:absolute;left:505px;top:615px;width:490px;font-size:19px}
 #table{position:absolute;inset:0;width:1080px;height:720px;touch-action:none}
 #mode-label{position:absolute;left:48px;top:35px;color:#e0d7b1;font-size:22px;font-weight:700}.game-actions{position:absolute;right:94px;top:29px;display:flex;gap:13px}
 #impact{position:absolute;left:1013px;top:89px;width:44px;height:44px;padding:0;border-radius:50%;background:#fff;box-shadow:inset 0 -6px #72b0a9;transform:none;overflow:hidden}
