@@ -10,6 +10,7 @@
 <script defer src="src/game/super.js"></script>
 <script defer src="src/game/rules.js"></script>
 <script defer src="src/game/match.js"></script>
+<script defer src="src/game/cpu.js"></script>
 <script defer src="src/ui/balls-webgl.js"></script>
 <script defer src="src/ui/game.js"></script>
 </head>
@@ -21,9 +22,7 @@
 <div class="title-actions"><button class="icon music" aria-label="BGM"><img src="assets/icon/bgm-on.svg" alt=""></button><div class="segments"><button id="english" aria-pressed="true">English</button><button id="japanese" aria-pressed="false">日本語</button></div></div>
 <canvas id="diagram" width="360" height="180" aria-label="Rack preview"></canvas>
 <div class="segments rule-select"><button data-rule="8" aria-pressed="true">8–Ball</button><button data-rule="9" aria-pressed="false">9–Ball</button></div>
-<div class="segments variant-select"><button data-variant="normal" aria-pressed="true">NORMAL</button><button data-variant="super" aria-pressed="false">SUPER</button></div>
-<div class="merge-setting" hidden><span>PAIR SPEED</span><div class="segments merge-select"><button data-merge-speed="sum" aria-pressed="true">SUM</button><button data-merge-speed="average" aria-pressed="false">AVERAGE</button></div></div>
-<div class="break-hole-setting" hidden><span>BREAK HOLES</span><div class="segments break-hole-select"><button data-break-holes="on" aria-pressed="true">ON</button><button data-break-holes="off" aria-pressed="false">OFF</button></div></div>
+<div class="segments variant-select"><button data-variant="normal" aria-pressed="false">NORMAL</button><button data-variant="super" aria-pressed="true">SUPER</button></div>
 <div class="modes"><button data-mode="cpu">VS CPU</button><button data-mode="local">LOCAL</button><button data-mode="online">ONLINE</button><button data-mode="practice">PRACTICE</button></div>
 <p id="title-message" role="status"></p>
 </section>
@@ -31,12 +30,22 @@
 <canvas id="table" width="1080" height="720" aria-label="Billiards table"></canvas>
 <canvas id="ball-layer" width="1080" height="720" aria-hidden="true"></canvas>
 <canvas id="front-layer" width="1080" height="720" aria-hidden="true"></canvas>
+<div id="set-result" hidden role="status" aria-live="polite">
+  <p id="set-heading"></p>
+  <div id="set-scoreboard">
+    <span id="set-left-name" class="set-name"></span><span></span><span id="set-right-name" class="set-name"></span>
+    <span id="set-left-number" class="set-number"></span><span class="set-divider">–</span><span id="set-right-number" class="set-number"></span>
+  </div>
+</div>
 <span id="mode-label"></span>
-<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button class="icon music" aria-label="BGM"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
+<div id="break-alert" role="alert" hidden></div>
+<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button id="replay" class="icon" aria-label="Replay" disabled><img src="assets/icon/replay.svg" alt=""></button><button id="reflection-guide" class="icon" aria-label="Hide reflection guides" aria-pressed="true"><img src="assets/icon/reflection-guide.svg" alt=""></button><button class="icon music" aria-label="BGM"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
 <button id="impact" aria-label="Cue ball strike point"><span id="impact-dot"></span></button>
 <button id="power" aria-label="Drag down to shoot"><canvas id="power-art" width="44" height="426"></canvas></button><span id="power-label">POWER</span>
 <div id="left-player" class="player"><span class="name"></span><span class="clock"></span></div>
 <div id="right-player" class="player"><span class="name"></span><span class="clock"></span></div>
+<span id="left-set-score" class="live-set-score"></span>
+<span id="right-set-score" class="live-set-score"></span>
 <div id="remaining"><span id="low-owner"></span><div id="balls"></div><span id="high-owner"></span></div>
 <p id="message" role="status" aria-live="polite"></p>
 <button id="again" hidden></button>

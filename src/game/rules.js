@@ -63,7 +63,7 @@
 		return balls;
 	}
 	function legal(state) {
-		const live = state.balls.filter((b) => b.id && !b.sunk)
+		const live = state.balls.filter((b) => b.id && !b.sunk && b.kind !== 'hole')
 			.flatMap((b) => b.ids || [b.id]);
 		if (state.rule === 9) return live.length ? [Math.min(...live)] : [];
 		const g = state.groups[state.turn];
@@ -86,10 +86,10 @@
 		};
 		const legalIds = legal(before),
 			scratch = balls[0].sunk;
-		if (scratch) out.foul = 'scratch';
-		else if (e.first === null || !(Array.isArray(e.first)?e.first:[e.first]).some(id=>legalIds.includes(id))) out.foul = 'wrong';
-		else if (before.break && !e.pots.some((id) => id > 0) && e.breakRails.size < 4)
+		if (before.break && !e.pots.some((id) => id > 0) && e.breakRails.size < 4)
 			out.foul = 'breakFoul';
+		else if (scratch) out.foul = 'scratch';
+		else if (e.first === null || !(Array.isArray(e.first)?e.first:[e.first]).some(id=>legalIds.includes(id))) out.foul = 'wrong';
 		else if (!before.break && !e.pots.some((id) => id > 0) && !e.rail) out.foul = 'railFoul';
 		if (before.rule === 8 && e.pots.includes(8)) {
 			if (before.break) out.respot.push(8);

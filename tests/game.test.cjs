@@ -4,7 +4,119 @@ require('../src/game/physics.js');
 require('../src/game/super.js');
 require('../src/game/rules.js');
 require('../src/game/match.js');
+require('../src/game/cpu.js');
 const P=PoolPhysics,R=PoolRules;
+test('break fouls restore the initial table and halve the same player clock down to zero',()=>{
+  const m=new PoolMatch(9,'local','Test','super'),initial=structuredClone(m.state.balls);
+  m.state.turn=1;
+  for(const limit of [30,15,7,3,1,0]){
+    m.phase='aiming';m.shoot(.2);m.launch();
+    m.events={first:1,rail:false,breakRails:new Set(),pots:[]};
+    m.finish(100000);
+    assert.equal(m.phase,'break-alert');
+    assert.equal(m.canReplay(),false);
+    const held=structuredClone(m.state.balls);
+    m.shoot(1,100100);
+    m.update(1.1,101100);
+    assert.equal(m.phase,'break-alert');
+    assert.deepEqual(m.state.balls,held);
+    m.update(.1,101200);
+    assert.deepEqual(m.state.balls,initial);
+    assert.equal(m.state.turn,1);assert.equal(m.state.break,true);
+    assert.equal(m.state.breakTimeLimit,limit);
+    assert.equal(m.deadline,101200+limit*1000);
+    if(limit===0){assert.equal(m.phase,'striking');assert.equal(m.pendingPower,1);}
+    else {m.shoot(.1,100000);assert.equal(m.pendingPower,1);}
+  }
+});
+test('a break scratch keeps the played table and passes ball in hand to the opponent',()=>{
+  const m=new PoolMatch(9,'local','Test','super');
+  m.before=structuredClone(m.state);
+  const cue=m.state.balls[0];cue.sunk=true;
+  const object=m.state.balls.find(b=>b.id===1);object.x+=30;
+  m.events={first:[1],rail:true,breakRails:new Set([1,2,3,4]),pots:[0],falls:[]};
+  m.finish();
+  assert.equal(m.state.break,false);
+  assert.equal(m.state.turn,1);
+  assert.equal(m.state.ballInHand,true);
+  assert.equal(object.x,m.state.balls.find(b=>b.id===1).x);
+  assert.equal(m.state.breakTimeLimit,undefined);
+  assert.equal(m.phase,'placing');
+});
+test('a break with enough rails continues after a wrong first hit',()=>{
+  const m=new PoolMatch(9,'local','Test');m.before=structuredClone(m.state);
+  const ball=m.state.balls.find(b=>b.id===2);ball.x+=25;
+  m.events={first:[2],rail:true,breakRails:new Set([1,2,3,4]),pots:[],falls:[]};
+  m.finish();
+  assert.equal(m.state.break,false);assert.equal(m.state.turn,1);
+  assert.equal(m.state.ballInHand,true);assert.equal(m.state.balls.find(b=>b.id===2).x,ball.x);
+});
+test('a legal eight-ball break with the eight pocketed continues with the eight respotted',()=>{
+  const m=new PoolMatch(8,'local','Test');m.before=structuredClone(m.state);
+  m.state.balls.find(b=>b.id===8).sunk=true;
+  m.events={first:[1],rail:true,breakRails:new Set([1,2,3,4]),pots:[8],falls:[]};
+  m.finish();
+  assert.equal(m.state.break,false);assert.equal(m.state.turn,0);
+  assert.equal(m.state.ballInHand,false);assert.equal(m.state.balls.find(b=>b.id===8).sunk,false);
+});
+test('a timed out break always launches at maximum power',()=>{
+  const m=new PoolMatch(8,'local','Test');m.deadline=Date.now()-1;
+  m.update(0);assert.equal(m.pendingPower,1);assert.equal(m.history[0].power,1);
+});
+test('CPU limits draw at long range with weak or medium power',()=>{
+  const length=P.T.right-P.T.left;
+  assert.ok(PoolCPU.limitBackspin(.9,length*5/6,.5)<=.16);
+  assert.ok(PoolCPU.limitBackspin(.9,length*.8,.6)<.9);
+  assert.equal(PoolCPU.limitBackspin(.9,200,.5),.9);
+  for(const power of [.1,.5,.8])assert.equal(PoolCPU.limitBackspin(.9,length*2/3,power),.9);
+  assert.equal(PoolCPU.limitBackspin(.9,length,.8),.9);
+  assert.equal(PoolCPU.limitBackspin(-.8,length,.5),-.8);
+});
+test('CPU plans a legal shot and launches after its cue animation',()=>{
+  const m=new PoolMatch(9,'cpu','Test');m.state.turn=1;m.state.break=false;m.state.ballInHand=false;
+  m.state.balls=[P.ball(0,540,380),P.ball(1,540,250),P.ball(2,700,380)];
+  const plan=PoolCPU.plan(m.state,()=>.5);
+  assert.ok(Number.isFinite(plan.angle));assert.ok(plan.power>0&&plan.power<=1);
+  m.update(.2);assert.ok(m.cpuPlan);assert.equal(m.history.length,0);
+  m.update(1.6);assert.equal(m.history.length,1);
+  assert.ok(['moving','striking'].includes(m.phase));
+});
+test('CPU breaks aim at the leftmost object ball with maximum power',()=>{
+  for(const rule of [8,9])for(const variant of ['normal','super']){
+    const m=new PoolMatch(rule,'cpu','Test',variant);m.state.turn=1;
+    for(const randomValue of [.1,.5,.9]){
+      const plan=PoolCPU.plan(m.state,()=>randomValue);
+      const cue={...m.state.balls[0],...plan.position};
+      const apex=m.state.balls.filter(b=>b.id&&!b.sunk).sort((a,b)=>a.x-b.x)[0];
+      assert.equal(plan.power,1);
+      assert.equal(plan.position.x,P.grid.headX);
+      assert.equal(plan.angle,Math.atan2(apex.y-cue.y,apex.x-cue.x));
+    }
+  }
+});
+test('CPU seeks a cushion route when an illegal ball blocks the nearest legal ball',()=>{
+  const m=new PoolMatch(9,'cpu','Test');
+  Object.assign(m.state,{turn:1,break:false,ballInHand:false,balls:[P.ball(0,300,337),P.ball(1,700,337),P.ball(2,500,337)]});
+  const shot=PoolCPU.plan(m.state,()=>.5);
+  m.state.mode='local';
+  assert.ok(shot.power>=.4&&shot.power<=.85);
+  m.angle=shot.angle;m.impact.y=shot.impactY;m.shoot(shot.power);m.update(20);
+  assert.equal(m.events.first,1);
+  assert.equal(m.state.balls[0].sunk,false);
+  assert.ok(m.events.rail||m.events.pots.length);
+});
+test('CPU avoids a moving pocket before contact and searches another legal ball',()=>{
+  const m=new PoolMatch(8,'local','Test','super');
+  const cue=P.ball(0,500,400),near=P.ball(1,500,280),other=P.ball(2,700,400);
+  near.kind=other.kind='electron';
+  Object.assign(m.state,{break:false,ballInHand:false,groups:['low','high'],balls:[cue,near,other],
+    holes:[{x:500,y:340,vx:0,vy:0,sunk:false,activeAt:0}]});
+  const shot=PoolCPU.plan(m.state,()=>.5);
+  const dx=Math.cos(shot.angle),dy=Math.sin(shot.angle),along=-60*dy;
+  assert.ok(along<=0||Math.abs(60*dx)>12.2);
+  const hit=P.trace(m.state.balls,shot.angle);
+  assert.equal(hit.pocket,null);
+});
 test('random racks preserve fixed positions and avoid overlap',()=>{
   for(const rule of [8,9])for(let trial=0;trial<25;trial++){
     const balls=R.rack(rule);assert.equal(new Set(balls.map(b=>b.id)).size,rule===8?16:10);
@@ -48,6 +160,24 @@ test('pocket dimensions place six openings on the rails and keep ordinary rails 
   const railBall=P.ball(2,620,P.T.top+P.T.radius+.1);railBall.vy=-80;
   P.step([railBall],1/480,e);
   assert.ok(railBall.vy>0);
+});
+test('central pocket throats are parallel and reflect horizontally on both sides',()=>{
+  const reach=P.pocketGeometry.sideRadius+P.pocketGeometry.rim;
+  for(const index of [1,4]){
+    const [cx,cy]=P.pockets[index],railY=index===1?P.T.top:P.T.bottom;
+    for(const side of [-1,1]){
+      const x=cx+side*reach;
+      const segments=P.surfaceOutline.map((a,i)=>[a,P.surfaceOutline[(i+1)%P.surfaceOutline.length]]);
+      assert.ok(segments.some(([a,b])=>Math.abs(a[0]-x)<1e-8&&Math.abs(b[0]-x)<1e-8&&
+        Math.abs(Math.min(a[1],b[1])-Math.min(cy,railY))<1e-8&&
+        Math.abs(Math.max(a[1],b[1])-Math.max(cy,railY))<1e-8));
+      const ball=P.ball(0,x-side*(P.T.radius-.1),(cy+railY)/2);
+      ball.vx=side*60;
+      assert.ok(P.reflectRails(ball));
+      assert.ok(ball.vx*side<0);
+      assert.ok(Math.abs(ball.vy)<1e-8);
+    }
+  }
 });
 test('corner jaws are parallel 45 degree walls and reflect a grazing shot',()=>{
   const outline=P.surfaceOutline;
@@ -128,6 +258,102 @@ test('strong break settles and undo restores rack and resets clock',()=>{
   while(['striking','moving'].includes(m.phase)&&count++<30000)m.update(1/120);
   assert.ok(count<30000);assert.ok(m.events.first!==null);
   m.undo();assert.deepEqual(m.state.balls,initial);assert.equal(m.remaining(),60);assert.equal(m.state.break,true);
+});
+test('undo during an unfinished shot restores the last settled table',()=>{
+  const m=new PoolMatch(9,'local','Test','super');
+  const settled=structuredClone(m.state);
+  m.shoot(1);m.update(.5);
+  assert.equal(m.phase,'moving');assert.equal(m.canUndo(),true);
+  assert.equal(m.undo(),true);
+  assert.deepEqual(m.state,settled);
+  assert.equal(m.phase,'placing');assert.equal(m.remaining(),60);
+  assert.equal(m.history.length,0);
+  m.update(1);
+  assert.deepEqual(m.state,settled);
+});
+test('CPU undo skips CPU shots and restores the latest player shot',()=>{
+  const m=new PoolMatch(9,'cpu','Test');
+  const beforePlayer=structuredClone(m.state);
+  m.shoot(.3);
+  m.phase='aiming';m.state.turn=1;
+  m.shoot(.5);m.update(.2);
+  assert.equal(m.canUndo(),true);
+  assert.equal(m.undo(),true);
+  assert.deepEqual(m.state,beforePlayer);
+  assert.equal(m.history.length,0);
+  assert.equal(m.remaining(),60);
+});
+test('replay resimulates a completed shot without changing the live table',()=>{
+  const m=new PoolMatch(9,'local','Test');
+  m.angle=0.06;m.impact.y=.35;m.shoot(.6);
+  const shot=m.history[0];
+  assert.equal(shot.angle,.06);
+  assert.equal(shot.impactY,.35);
+  assert.equal(shot.power,.6);
+  m.update(20);
+  const live=structuredClone(m.state),phase=m.phase,deadline=m.deadline;
+  assert.equal(m.startReplay(),true);
+  assert.deepEqual(m.state,shot.state);
+  assert.equal(m.replay.stage,'drawing');
+  m.update(.06);m.toggleReplay();
+  const held=m.replay.drawTime;
+  m.update(1);
+  assert.equal(m.replay.drawTime,held);
+  m.toggleReplay();m.update(.6);
+  assert.equal(m.replay.stage,'ready');
+  m.update(.7);
+  assert.equal(m.replay.stage,'ready');
+  m.update(20);
+  assert.equal(m.replay,null);
+  assert.deepEqual(m.state,live);
+  assert.equal(m.phase,phase);
+  assert.ok(m.deadline>=deadline);
+  assert.equal(m.history.length,1);
+  assert.equal(m.startReplay(),true);
+  m.stopReplay();
+});
+test('undo discards the latest replay and selects the preceding shot',()=>{
+  const m=new PoolMatch(9,'practice','Test');
+  m.shoot(.2);m.update(20);
+  m.shoot(.7);m.update(20);
+  assert.equal(m.history.length,2);
+  m.undo();
+  assert.equal(m.history.length,1);
+  assert.equal(m.startReplay(),true);
+  assert.equal(m.pendingPower,.2);
+  m.stopReplay();
+});
+test('replay uses the live turn clock and expires into an automatic shot',()=>{
+  const m=new PoolMatch(9,'online','Test');
+  m.shoot(.4);m.update(20);
+  m.deadline=Date.now()-1000;
+  assert.equal(m.startReplay(),true);
+  assert.equal(m.remaining(),0);
+  m.update(0);
+  assert.equal(m.replay,null);
+  assert.equal(m.history.length,2);
+});
+test('offline replay freezes the clock including pauses and resumes with the same time',()=>{
+  for(const mode of ['local','cpu']){
+    const m=new PoolMatch(9,mode,'Test');m.shoot(.2);m.update(10);
+    m.phase='aiming';m.state.turn=0;
+    const now=Date.now();m.deadline=now+23456;
+    assert.equal(m.startReplay(now),true);
+    m.toggleReplay();m.update(120,now+120000);
+    assert.equal(m.remaining(now+120000),24);
+    assert.ok(m.replay);
+    m.stopReplay(now+120000);
+    assert.equal(m.deadline,now+120000+23456);
+    assert.equal(m.remaining(now+121000),23);
+  }
+});
+test('CPU high difficulty power has an increasing draw floor',()=>{
+  assert.ok(Math.abs(PoolCPU.shotPower(200,()=>0,800)-.46)<1e-10);
+  for(const d of [0,.25,.5,.75,1]){
+    const minimum=PoolCPU.shotPower(d*PoolCPU.tuning.powerDifficultyScale,()=>0);
+    assert.ok(Math.abs(minimum-Math.max(.24,.16+.34*d))<1e-10);
+    assert.ok(PoolCPU.shotPower(d*PoolCPU.tuning.powerDifficultyScale,()=>1)<=.9);
+  }
 });
 test('eight ball early loss, legal win, scratch loss',()=>{
   const m=new PoolMatch(8,'local','Test'),s=m.state;
@@ -233,6 +459,7 @@ test('delayed background update matches frequent updates',()=>{
 });
 test('long pause completes shot and charges elapsed time to next turn',()=>{
   const m=new PoolMatch(9,'local','Test'),start=Date.now();
+  m.state.break=false;
   m.shoot(.2,start);
   m.update(50,start+50000);
   assert.notEqual(m.phase,'moving');
@@ -300,8 +527,32 @@ test('super mode starts with fixed pockets and walls only reflect balls',()=>{
   assert.equal(b.kind,'electron');assert.ok(b.vx<0);
   assert.equal(m.state.holes.length,0);
 });
-test('a foul grants the next player a magnetic cue ball for one turn',()=>{
+test('straight super breaks can pair the apex ball with either neighbor',()=>{
+  const random=Math.random,sides=new Set();
+  try{
+    for(let seed=1;seed<=4;seed++){
+      let value=seed;
+      Math.random=()=>{value=(1664525*value+1013904223)>>>0;return value/4294967296;};
+      const m=new PoolMatch(9,'local','Test','super');
+      const initialY=new Map(m.state.balls.map(b=>[b.id,b.y]));
+      m.state.balls[0].vx=1600;
+      const e={first:null,rail:false,breakRails:new Set(),pots:[]};
+      for(let i=0;i<300;i++){
+        PoolSuper.step(m.state,1/480,e);
+        const pair=m.state.balls.find(b=>!b.sunk&&b.kind==='cooper'&&b.ids.includes(1));
+        if(pair){
+          const other=pair.ids.find(id=>id!==1);
+          sides.add(Math.sign(initialY.get(other)-initialY.get(1)));
+          break;
+        }
+      }
+    }
+  }finally{Math.random=random;}
+  assert.deepEqual([...sides].sort(),[-1,1]);
+});
+test('a foul grants a magnetic cue ball that survives a later turn change',()=>{
   const m=new PoolMatch(9,'local','Test','super');
+  m.state.break=false;
   m.before=structuredClone(m.state);
   m.events={first:null,rail:false,breakRails:new Set(),pots:[]};
   m.finish();
@@ -311,18 +562,35 @@ test('a foul grants the next player a magnetic cue ball for one turn',()=>{
   m.before=structuredClone(m.state);
   m.events={first:1,rail:true,breakRails:new Set(),pots:[]};
   m.finish();
+  assert.equal(m.state.balls[0].magneticCue,true);
+});
+test('a legal pot does not turn an ordinary cue ball magnetic',()=>{
+  const m=new PoolMatch(9,'local','Test','super');
+  m.state.break=false;m.before=structuredClone(m.state);
+  m.events={first:1,rail:false,breakRails:new Set(),pots:[1]};
+  m.finish();
+  assert.equal(m.state.turn,0);
   assert.equal(m.state.balls[0].magneticCue,false);
 });
-test('magnetic cue reflects at the magnetic wall and cannot sink',()=>{
+test('magnetic cue persists when a clean miss passes the turn',()=>{
+  const m=new PoolMatch(9,'local','Test','super');
+  m.state.break=false;m.state.balls[0].magneticCue=true;
+  m.before=structuredClone(m.state);
+  m.events={first:1,rail:true,breakRails:new Set(),pots:[]};
+  m.finish();
+  assert.equal(m.state.turn,1);
+  assert.equal(m.state.balls[0].magneticCue,true);
+});
+test('ordinary cue becomes magnetic at the field and can enter a fixed pocket',()=>{
   const cue=P.ball(0,P.pockets[1][0],P.T.top+P.T.radius+.05);
-  cue.magneticCue=true;cue.vy=-200;
+  cue.vy=-200;
   const s={rule:9,balls:[cue],holes:[]};
   const e={first:null,rail:false,breakRails:new Set(),pots:[]};
   PoolSuper.step(s,1/480,e);
-  assert.ok(cue.vy>0);
-  assert.equal(cue.sunk,false);
-  assert.deepEqual(e.pots,[]);
-  assert.equal(s.balls.length,1);
+  assert.equal(cue.magneticCue,true);
+  for(let i=0;i<80&&!cue.sunk;i++)PoolSuper.step(s,1/480,e);
+  assert.equal(cue.sunk,true);
+  assert.ok(e.pots.includes(0));
 });
 test('magnetic cue bounces off an electron without creating a pair or hole',()=>{
   const cue=P.ball(0,500,300);cue.magneticCue=true;cue.vx=120;
@@ -336,7 +604,7 @@ test('magnetic cue bounces off an electron without creating a pair or hole',()=>
   assert.ok(electron.vx>0);
   assert.ok(cue.magneticContact);
 });
-test('magnetic cue splits a Cooper pair and remains magnetic',()=>{
+test('magnetic cue splits a Cooper pair and becomes ordinary',()=>{
   const cue=P.ball(0,500,300);cue.magneticCue=true;cue.vx=120;
   const pair=P.ball(2,516,300);pair.kind='cooper';pair.ids=[2,7];pair.vx=20;
   const s={rule:9,balls:[cue,pair],holes:[]};
@@ -344,7 +612,7 @@ test('magnetic cue splits a Cooper pair and remains magnetic',()=>{
   PoolSuper.step(s,1/480,e);
   const children=s.balls.filter(b=>!b.sunk&&b.id>0);
   assert.deepEqual(e.first,[2,7]);
-  assert.equal(cue.magneticCue,true);
+  assert.equal(cue.magneticCue,false);
   assert.equal(cue.sunk,false);
   assert.equal(pair.sunk,true);
   assert.deepEqual(children.map(b=>b.id).sort((a,b)=>a-b),[2,7]);
@@ -363,22 +631,75 @@ test('electron contacts merge numbers and the Cooper pair passes over a fixed po
   const e={first:null,rail:false,breakRails:new Set(),pots:[]};
   PoolSuper.step(s,1/480,e);
   const pair=s.balls.find(ball=>ball.kind==='cooper'&&!ball.sunk);
-  assert.deepEqual(pair.ids,[2,7]);assert.ok(Math.abs(pair.vx-100)<1);
+  assert.deepEqual(pair.ids,[2,7]);assert.ok(Math.abs(pair.vx-50)<1);
   pair.x=P.pockets[1][0];pair.y=P.pockets[1][1];pair.vx=100;pair.vy=0;
   PoolSuper.step(s,1/480,e);
   assert.equal(pair.sunk,false);
   assert.deepEqual(e.pots,[]);
   assert.equal(s.fieldFlashes.length,0);
 });
-test('average pair speed halves the summed collision velocity',()=>{
-  const run=mergeSpeed=>{
+test('electron pairs use the average collision velocity outside the break',()=>{
+  const run=()=>{
     const a=P.ball(2,500,300),b=P.ball(7,516,300);
     a.kind=b.kind='electron';a.vx=120;b.vx=-20;
-    const s={rule:9,mergeSpeed,balls:[P.ball(0,345,338),a,b],holes:[]};
+    const s={rule:9,break:false,balls:[P.ball(0,345,338),a,b],holes:[]};
     PoolSuper.step(s,1/480,{first:null,rail:false,breakRails:new Set(),pots:[]});
     return s.balls.find(ball=>ball.kind==='cooper'&&!ball.sunk).vx;
   };
-  assert.ok(Math.abs(run('average')-run('sum')/2)<1e-9);
+  assert.ok(Math.abs(run()-50)<1);
+});
+test('only fusion of the first ball hit on a break inherits the faster electron',()=>{
+  for(const fastOnLeft of [true,false]){
+    const left=P.ball(2,500,300),right=P.ball(7,516,300);
+    left.kind=right.kind='electron';
+    const cue=P.ball(0,484,300);cue.vx=120;
+    right.x=600;
+    const state={rule:9,break:true,balls:[cue,left,right],holes:[]};
+    const events=()=>({first:null,rail:false,breakRails:new Set(),pots:[]});
+    const first=events();
+    PoolSuper.step(state,1/480,first);
+    assert.deepEqual(first.first,[2]);
+    assert.equal(state.breakFirstHitUid,left.uid);
+    cue.x=345;cue.y=338;cue.vx=cue.vy=0;
+    left.x=500;right.x=516;
+    left.vx=fastOnLeft?120:20;
+    right.vx=fastOnLeft?-20:-120;
+    left.wy=.75;left.wz=3;
+    right.wy=-1.25;right.wz=-4;
+    const fast=fastOnLeft?left:right;
+    const reference=structuredClone(fast);
+    PoolSuper.step({rule:9,break:true,balls:[P.ball(0,345,338),reference],holes:[]},1/480,events());
+    PoolSuper.step(state,1/480,first);
+    const pair=state.balls.find(ball=>ball.kind==='cooper'&&!ball.sunk);
+    assert.ok(pair);
+    assert.deepEqual(pair.ids,[2,7]);
+    for(const key of ['vx','vy','wx','wy','wz'])assert.equal(pair[key],reference[key]);
+    assert.deepEqual(pair.q,reference.q);
+    assert.equal(state.breakFirstHitUid,undefined);
+    // Split the resulting pair at the field, then collide its electrons again.
+    pair.x=600;pair.y=P.T.top+P.T.radius+.05;pair.vx=0;pair.vy=-200;
+    PoolSuper.step(state,1/480,first);
+    const children=state.balls.filter(ball=>ball.id>0&&!ball.sunk);
+    assert.equal(children.length,2);
+    state.superTime=Math.max(...children.map(ball=>ball.mergeImmuneUntil));
+    children.forEach((ball,i)=>{
+      ball.x=500+i*16;ball.y=300;ball.vx=i?-20:120;ball.vy=0;
+      ball.wx=ball.wy=ball.wz=0;
+    });
+    PoolSuper.step(state,1/480,first);
+    const rejoined=state.balls.find(ball=>ball.kind==='cooper'&&!ball.sunk);
+    assert.ok(Math.abs(rejoined.vx-50)<1);
+  }
+});
+test('other electron fusions on the break still average their velocities',()=>{
+  const firstTarget=P.ball(1,700,300);firstTarget.kind='electron';firstTarget.uid=41;
+  const a=P.ball(2,500,300),b=P.ball(7,516,300);
+  a.kind=b.kind='electron';a.vx=120;b.vx=-20;
+  const state={rule:9,break:true,breakFirstHitUid:41,
+    balls:[P.ball(0,345,338),firstTarget,a,b],holes:[],nextBallUid:41};
+  PoolSuper.step(state,1/480,{first:[1],rail:false,breakRails:new Set(),pots:[]});
+  const pair=state.balls.find(ball=>ball.kind==='cooper'&&!ball.sunk);
+  assert.ok(Math.abs(pair.vx-50)<1);
 });
 test('a Cooper pair passes over a moving hole without consuming it',()=>{
   const pair=P.ball(2,540,300);pair.kind='cooper';pair.ids=[2,7];
@@ -404,6 +725,72 @@ test('magnetic wall splits pairs with rule-specific back number and reversed spi
     assert.ok(children.find(b=>b.id!==backId).wz>0);
     assert.equal(state.fieldFlashes[0].side,'top');
   }
+});
+test('same-number return mode converts a Cooper pair on a magnetic wall rebound',()=>{
+  const pair=P.ball(3,500,P.T.top+P.T.radius+.05);
+  pair.kind='cooper';pair.ids=[3,3];pair.vy=-200;pair.wz=4;
+  const state={rule:9,samePairReturn:true,balls:[P.ball(0,345,338),pair],holes:[]};
+  PoolSuper.step(state,1/480,{first:null,rail:false,breakRails:new Set(),pots:[]});
+  assert.equal(pair.kind,'electron');assert.equal(pair.ids,null);
+  assert.ok(pair.vy>0);assert.equal(pair.wz,4);
+  assert.equal(state.balls.filter(b=>b.id===3&&!b.sunk).length,1);
+  assert.equal(state.fieldFlashes.length,1);
+});
+test('same-number return mode converts a Cooper pair after magnetic cue rebound',()=>{
+  const cue=P.ball(0,500,300);cue.magneticCue=true;cue.vx=120;
+  const pair=P.ball(5,516,300);pair.kind='cooper';pair.ids=[5,5];pair.vx=20;
+  const state={rule:9,samePairReturn:true,balls:[cue,pair],holes:[]};
+  const events={first:null,rail:false,breakRails:new Set(),pots:[]};
+  PoolSuper.step(state,1/480,events);
+  assert.deepEqual(events.first,[5,5]);
+  assert.equal(pair.kind,'electron');assert.equal(pair.ids,null);
+  assert.ok(pair.vx>20);assert.equal(cue.magneticCue,false);
+  assert.equal(state.balls.filter(b=>b.id===5&&!b.sunk).length,1);
+});
+test('magnetic cue split distance follows the shooter group and randomizes open-table ties',()=>{
+  const splitBack=(groups,seed,ids=[3,12])=>{
+    const cue=P.ball(0,500,300);cue.magneticCue=true;cue.vx=120;
+    const pair=P.ball(ids[0],516,300);
+    pair.kind='cooper';pair.ids=ids;pair.vx=20;
+    const state={rule:8,turn:0,groups,randomState:seed,
+      balls:[cue,pair],holes:[]};
+    const e={first:null,rail:false,breakRails:new Set(),pots:[]};
+    PoolSuper.step(state,1/480,e);
+    const back=state.balls.find(b=>!b.sunk&&b.id>0);
+    return {back:back.id,randomState:state.randomState};
+  };
+  assert.equal(splitBack(['low','high'],1).back,12);
+  assert.equal(splitBack(['high','low'],1).back,3);
+  assert.equal(splitBack([null,null],1).back,12);
+  const a=splitBack([null,null],1,[1,15]);
+  const b=splitBack([null,null],2,[1,15]);
+  assert.notEqual(a.back,b.back);
+  assert.equal(splitBack([null,null],1,[1,15]).back,a.back);
+});
+test('replay reproduces a tied eight-ball split and the stopped table',()=>{
+  const m=new PoolMatch(8,'practice','Test','super');
+  const cue=P.ball(0,500,300);cue.magneticCue=true;
+  const pair=P.ball(1,520,300);pair.kind='cooper';pair.ids=[1,15];
+  m.state.balls=[cue,pair];m.state.break=false;m.state.randomState=1;
+  m.angle=0;
+  const finish=m.finish;
+  let firstEnd;
+  m.finish=function(now){firstEnd=structuredClone(this.state);return finish.call(this,now);};
+  m.shoot(.3);m.update(30);
+  assert.ok(firstEnd);
+  assert.notEqual(firstEnd.randomState,m.history[0].state.randomState);
+  const stop=m.stopReplay;
+  let replayEnd;
+  m.stopReplay=function(now){replayEnd=structuredClone(this.state);return stop.call(this,now);};
+  assert.equal(m.startReplay(),true);
+  m.update(35);
+  assert.ok(replayEnd);
+  const zero=v=>v===0?0:v;
+  const physical=s=>({randomState:s.randomState,
+    balls:s.balls.map(b=>({id:b.id,ids:b.ids,kind:b.kind,sunk:b.sunk,
+      x:b.x,y:b.y,vx:zero(b.vx),vy:zero(b.vy),wx:zero(b.wx),wy:zero(b.wy),wz:zero(b.wz),q:b.q})),
+    holes:s.holes.map(h=>({x:h.x,y:h.y,vx:h.vx,vy:h.vy}))});
+  assert.deepEqual(physical(replayEnd),physical(firstEnd));
 });
 test('average mode briefly prevents split electrons from merging again',()=>{
   const pair=P.ball(2,500,P.T.top+P.T.radius+.05);
@@ -512,9 +899,9 @@ test('fixed corner and side pockets capture fast electrons',()=>{
     assert.deepEqual(e.pots,[4]);
   }
 });
-test('fast electrons pass through moving pockets until they exit',()=>{
+test('very fast electrons pass through moving pockets until they exit',()=>{
   const x=540,y=300;
-  const electron=P.ball(4,x,y);electron.kind='electron';electron.vx=600;
+  const electron=P.ball(4,x,y);electron.kind='electron';electron.vx=1100;
   const hole={key:'moving1',x,y,vx:0,vy:0,sunk:false,activeAt:0};
   const state={rule:9,balls:[P.ball(0,345,338),electron],holes:[hole]};
   const e={first:null,rail:false,breakRails:new Set(),pots:[]};
@@ -531,6 +918,15 @@ test('fast electrons pass through moving pockets until they exit',()=>{
   electron.y=state.holes[0].y;
   PoolSuper.step(state,1/480,e);
   assert.equal(electron.sunk,true);
+});
+test('moving pockets capture electrons at the previously excluded speed',()=>{
+  const electron=P.ball(4,540,300);electron.kind='electron';electron.vx=600;
+  const hole={key:'moving1',x:540,y:300,vx:0,vy:0,sunk:false,activeAt:0};
+  const state={rule:9,balls:[P.ball(0,345,338),electron],holes:[hole]};
+  const e={first:null,rail:false,breakRails:new Set(),pots:[]};
+  PoolSuper.step(state,1/480,e);
+  assert.equal(electron.sunk,true);
+  assert.deepEqual(e.pots,[4]);
 });
 test('electron and moving pocket with similar velocities can still meet',()=>{
   const electron=P.ball(4,540,300);electron.kind='electron';electron.vx=600;
@@ -574,21 +970,95 @@ test('Andreev contact leaves the original pair and creates a same-number pair an
   assert.deepEqual(pair.ids,[4,5]);
   assert.deepEqual(electron.ids,[2,2]);
   assert.equal(s.holes.length,1);
-  assert.ok(s.holes[0].vx<0);
+  assert.ok(Math.abs(s.holes[0].vx+(120-400/480)/2)<1e-9);
+  assert.equal(Math.abs(s.holes[0].vy),0);
   assert.ok(pair.vx>electron.vx);
 });
-test('break-hole setting suppresses only holes during the break',()=>{
-  const run=(isBreak,breakHoles)=>{
+test('Andreev contacts create holes after the break only',()=>{
+  const run=isBreak=>{
     const electron=P.ball(2,500,300);electron.kind='electron';electron.vx=120;
     const pair=P.ball(4,516,300);pair.kind='cooper';pair.ids=[4,5];
-    const s={rule:9,break:isBreak,breakHoles,balls:[P.ball(0,345,338),electron,pair],holes:[]};
+    const s={rule:9,break:isBreak,balls:[P.ball(0,345,338),electron,pair],holes:[]};
     PoolSuper.step(s,1/480,{first:null,rail:false,breakRails:new Set(),pots:[]});
     assert.deepEqual(electron.ids,[2,2]);
     return s.holes.length;
   };
-  assert.equal(run(true,'off'),0);
-  assert.equal(run(true,'on'),1);
-  assert.equal(run(false,'off'),1);
+  assert.equal(run(true),0);
+  assert.equal(run(false),1);
+});
+test('Andreev ball mode creates a reversed hole ball and cancels its matching electron',()=>{
+  const electron=P.ball(2,500,300);electron.kind='electron';electron.vx=120;electron.wz=3;
+  const pair=P.ball(4,516,300);pair.kind='cooper';pair.ids=[4,5];
+  const s={rule:9,break:false,andreev:'ball',balls:[P.ball(0,345,338),electron,pair],holes:[]};
+  const e={first:null,rail:false,breakRails:new Set(),pots:[]};
+  PoolSuper.step(s,1/480,e);
+  const hole=s.balls.find(b=>b.kind==='hole'&&!b.sunk);
+  assert.ok(hole);assert.equal(hole.id,2);
+  assert.ok(Math.abs(hole.vx+(120-400/480))<1e-9);
+  assert.equal(hole.wz,-3);
+  assert.equal(s.holes.length,0);
+  const victim=P.ball(2,600,300);victim.kind='electron';s.balls.push(victim);
+  hole.x=600;hole.y=300;hole.vx=hole.vy=0;
+  victim.vx=victim.vy=0;s.superTime=hole.activeAt;
+  PoolSuper.step(s,1/480,e);
+  assert.ok(e.pots.includes(2));
+  assert.ok(victim.sunk);
+  assert.ok(!s.balls.some(b=>b.kind==='hole'&&!b.sunk&&b.id===2));
+});
+test('a hole ball entering a pocket does not count as an electron pot',()=>{
+  const hole=P.ball(3,...P.pockets[1]);hole.kind='hole';
+  const electron=P.ball(3,600,300);electron.kind='electron';
+  const s={rule:9,turn:0,groups:[null,null],balls:[P.ball(0,345,338),hole,electron],holes:[]};
+  const e={first:null,rail:false,breakRails:new Set(),pots:[]};
+  PoolSuper.step(s,1/480,e);
+  assert.ok(hole.sunk);assert.equal(electron.sunk,false);assert.deepEqual(e.pots,[]);
+  assert.ok(PoolRules.legal(s).includes(3));
+});
+test('hole balls rebound from one another and pass through ordinary balls',()=>{
+  const a=P.ball(2,500,300),b=P.ball(3,516,300);
+  a.kind=b.kind='hole';a.vx=120;b.vx=-20;
+  const ordinary=P.ball(4,500,300);ordinary.kind='electron';
+  const s={rule:9,balls:[P.ball(0,345,338),a,b,ordinary],holes:[]};
+  const e={first:null,rail:false,breakRails:new Set(),pots:[]};
+  PoolSuper.step(s,1/480,e);
+  assert.ok(a.vx<5&&b.vx>100);
+  assert.equal(ordinary.kind,'electron');assert.equal(ordinary.sunk,false);
+  assert.deepEqual(e.pots,[]);
+});
+test('Andreev switch disables electron-Cooper conversion while preserving their rebound',()=>{
+  const match=new PoolMatch(9,'local','Test','super',false);
+  assert.equal(match.state.andreev,false);
+  const electron=P.ball(2,500,300);electron.kind='electron';electron.vx=120;
+  const pair=P.ball(4,516,300);pair.kind='cooper';pair.ids=[4,5];
+  match.state.balls=[P.ball(0,345,338),electron,pair];
+  match.state.break=false;
+  PoolSuper.step(match.state,1/480,{first:null,rail:false,breakRails:new Set(),pots:[]});
+  assert.equal(electron.kind,'electron');
+  assert.deepEqual(pair.ids,[4,5]);
+  assert.equal(match.state.holes.length,0);
+  assert.ok(electron.vx<5&&pair.vx>100);
+});
+test('fresh break Cooper balls briefly rebound from one another, then pass through',()=>{
+  const a=P.ball(2,500,300);a.kind='cooper';a.ids=[2,7];a.vx=120;
+  const b=P.ball(4,516,300);b.kind='cooper';b.ids=[4,5];b.vx=-20;
+  const state={rule:9,break:true,balls:[P.ball(0,345,338),a,b],holes:[],superTime:0};
+  const events=()=>({first:null,rail:false,breakRails:new Set(),pots:[]});
+  a.cooperRepelUntil=.08;
+  PoolSuper.step(state,1/480,events());
+  assert.ok(a.vx<0&&b.vx>0);
+  assert.deepEqual(a.ids,[2,7]);assert.deepEqual(b.ids,[4,5]);
+  a.x=500;b.x=516;a.vx=120;b.vx=-20;
+  state.superTime=.08;
+  PoolSuper.step(state,1/480,events());
+  assert.ok(a.vx>0&&b.vx<0);
+});
+test('electrons merged on a break grant their new Cooper ball brief repulsion',()=>{
+  const a=P.ball(2,500,300),b=P.ball(7,516,300);
+  a.kind=b.kind='electron';a.vx=120;b.vx=-20;
+  const state={rule:9,break:true,balls:[P.ball(0,345,338),a,b],holes:[]};
+  PoolSuper.step(state,1/480,{first:null,rail:false,breakRails:new Set(),pots:[]});
+  const pair=state.balls.find(ball=>ball.kind==='cooper'&&!ball.sunk);
+  assert.ok(pair.cooperRepelUntil>state.superTime);
 });
 test('either Cooper number is a legal first hit',()=>{
   const m=new PoolMatch(9,'local','Test','super');

@@ -15,8 +15,10 @@
   });
   const reach=(cornerRadius+rim)*Math.SQRT2;
   const corner=[[left,top+reach],...arc(pockets[0],cornerRadius+rim,135,315),[left+reach,top]];
-  const sideArc=arc(pockets[1],sideRadius+rim,157.5,382.5);
-  const mouthX=sideArc[0][0]+(top-sideArc[0][1])*Math.tan(Math.PI/8);
+  // Parallel throats meet the outer semicircle tangentially at its sides.
+  // The renderer derives both the wall face and trim from this same contour.
+  const sideArc=arc(pockets[1],sideRadius+rim,180,360);
+  const mouthX=cx-sideRadius-rim;
   const side=[[mouthX,top],...sideArc,[2*cx-mouthX,top]];
   const upper=[...corner,...side,...corner.slice().reverse().map(([x,y])=>[left+right-x,y])];
   const surfaceOutline=[...upper,...upper.slice().reverse().map(([x,y])=>[x,top+bottom-y])];

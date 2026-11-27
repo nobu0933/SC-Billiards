@@ -3,10 +3,16 @@
   const P=PoolPhysics,T=P.T,r=T.radius;
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const speed=b=>Math.hypot(b.vx,b.vy);
-  const pocketEntrySpeed=450;
+  const pocketEntrySpeed=900;
   const maxBalls=96,maxMovingHoles=32;
   const numbers=b=>b.ids||[b.id];
   const hasNumber=(b,id)=>numbers(b).includes(id);
+  function nextRandomBit(s){
+    let value=s.randomState||0x9e3779b9;
+    value^=value<<13;value^=value>>>17;value^=value<<5;
+    s.randomState=value>>>0;
+    return value&1;
+  }
   function newHole(s,x,y,vx,vy){
     if(s.holes.length>=maxMovingHoles)return null;
     const key='moving'+(s.nextHoleId=(s.nextHoleId||0)+1);
@@ -42,6 +48,7 @@
   function removeNumber(s,id,e,h,entering=null){
     for(const b of s.balls){
       if(b.sunk||b.id===0||!hasNumber(b,id))continue;
+      if(b.kind==='hole'){sinkWithEffect(b,h,e,true);continue;}
       if(b.kind==='cooper'&&b.ids[0]!==b.ids[1]){
         b.id=b.ids[0]===id?b.ids[1]:b.ids[0];b.ids=null;b.kind='electron';
       }else sinkWithEffect(b,h,e,b!==entering);
@@ -49,9 +56,22 @@
     if(!e.pots.includes(id))e.pots.push(id);
   }
   function split(s,b,field,reflected,returning){
+    if(s.samePairReturn&&b.ids?.[0]===b.ids?.[1]){
+      b.id=b.ids[0];b.ids=null;b.kind='electron';
+      delete b.cooperRepelUntil;
+      return;
+    }
     if(s.balls.reduce((count,ball)=>count+!ball.sunk,0)>=maxBalls)return;
     const ids=[...(b.ids||[b.id,b.id])];
-    if(s.rule===8)ids.sort((a,c)=>Math.abs(a-8)-Math.abs(c-8)||a-c);
+    if(s.rule===8&&field.magneticCue){
+      const assigned=s.groups?.[s.turn];
+      if(assigned==='low')ids.sort((a,c)=>c-a);
+      else if(assigned==='high')ids.sort((a,c)=>a-c);
+      else{
+        const distance=Math.abs(ids[0]-8)-Math.abs(ids[1]-8);
+        if(distance>0||(distance===0&&ids[0]!==ids[1]&&nextRandomBit(s)))ids.reverse();
+      }
+    }else if(s.rule===8)ids.sort((a,c)=>Math.abs(a-8)-Math.abs(c-8)||a-c);
     else ids.sort((a,c)=>c-a);
     const inward=field.inward||(field.side==='left'?[1,0]:field.side==='right'?[-1,0]:
       field.side==='top'?[0,1]:[0,-1]);
@@ -73,7 +93,7 @@
       returning.vx,returning.vy,true);
     const front=electron(b,ids[1],frontX,frontY,
       reflected.vx,reflected.vy);
-    if(s.mergeSpeed==='average')back.mergeImmuneUntil=front.mergeImmuneUntil=s.superTime+.08;
+    back.mergeImmuneUntil=front.mergeImmuneUntil=s.superTime+.08;
     s.balls.push(back,front);
     stop(b);
   }
@@ -83,6 +103,14 @@
     if(b.x>edges.right&&b.vx>0){b.x=edges.right;b.vx=-b.vx;return {side:'right',at:b.y};}
     if(b.y<edges.top&&b.vy<0){b.y=edges.top;b.vy=-b.vy;return {side:'top',at:b.x};}
     if(b.y>edges.bottom&&b.vy>0){b.y=edges.bottom;b.vy=-b.vy;return {side:'bottom',at:b.x};}
+    return null;
+  }
+  function cueFieldContact(x,y,b){
+    const edges={left:T.left+r,right:T.right-r,top:T.top+r,bottom:T.bottom-r};
+    if(x>=edges.left&&b.x<edges.left)return {side:'left',at:b.y};
+    if(x<=edges.right&&b.x>edges.right)return {side:'right',at:b.y};
+    if(y>=edges.top&&b.y<edges.top)return {side:'top',at:b.x};
+    if(y<=edges.bottom&&b.y>edges.bottom)return {side:'bottom',at:b.x};
     return null;
   }
   function moveHoles(s,dt){
@@ -120,18 +148,25 @@
       if(b.sunk)continue;
       if(!Number.isFinite(b.x)||!Number.isFinite(b.y))continue;
       if(b.uid===undefined)b.uid=(s.nextBallUid=(s.nextBallUid||0)+1);
+      const oldX=b.x,oldY=b.y;
       settle(b,dt);b.x+=b.vx*dt;b.y+=b.vy*dt;P.orient(b,dt);
       let rail;
-      if(b.kind==='cooper'||b.magneticCue){
+      if(b.kind==='cooper'){
         const incoming={vx:b.vx,vy:b.vy};
         const field=reflectMagneticWall(b);
         if(field){
-          if(!b.magneticCue)splits.push({b,field,incoming,reflected:{vx:b.vx,vy:b.vy}});
+          splits.push({b,field,incoming,reflected:{vx:b.vx,vy:b.vy}});
           s.fieldFlashes.push({...field,start:Date.now()});
           rail=true;
         }
-      }else rail=P.reflectRails(b);
-      if(rail){
+      }else{
+        if(b.id===0&&!b.magneticCue){
+          const field=cueFieldContact(oldX,oldY,b);
+          if(field){b.magneticCue=true;s.fieldFlashes.push({...field,start:Date.now()});}
+        }
+        rail=P.reflectRails(b);
+      }
+      if(rail&&b.kind!=='hole'){
         if(e.first!==null)e.rail=true;
         if(b.id)for(const id of numbers(b))e.breakRails.add(id);
       }
@@ -143,7 +178,7 @@
       if(h.sunk)continue;
       for(const b of [...balls]){
         const captureRadius=h.fixed?h.radius:12.2;
-        if(b.sunk||b.kind==='cooper'||b.magneticCue)continue;
+        if(b.sunk||b.kind==='cooper')continue;
         const inside=Math.hypot(b.x-h.x,b.y-h.y)<captureRadius;
         if(h.fixed&&b.passThroughPocketKey===h.key)delete b.passThroughPocketKey;
         if(!h.fixed&&b.passThroughPocketKey===h.key){
@@ -155,13 +190,14 @@
           b.passThroughPocketKey=h.key;
           continue;
         }
-        if(b.id===0){sinkWithEffect(b,h,e);e.pots.push(0);}
+        if(b.kind==='hole')sinkWithEffect(b,h,e);
+        else if(b.id===0){sinkWithEffect(b,h,e);e.pots.push(0);}
         else removeNumber(s,b.id,e,h,b);
         if(!h.fixed){h.sunk=true;break;}
       }
     }
     s.holes=s.holes.filter(h=>!h.sunk);
-    const runaway=s.balls.filter(b=>!b.sunk&&b.id>0&&speed(b)>12000);
+    const runaway=s.balls.filter(b=>!b.sunk&&b.id>0&&b.kind!=='hole'&&speed(b)>12000);
     s.runawaySeconds=runaway.length?(s.runawaySeconds||0)+dt:0;
     if(s.runawaySeconds>=.35){
       const b=runaway.reduce((fastest,candidate)=>speed(candidate)>speed(fastest)?candidate:fastest);
@@ -173,7 +209,21 @@
     const used=new Set(),transforms=[];
     for(let i=0;i<count;i++)for(let j=i+1;j<count;j++){
       const a=balls[i],b=balls[j];
-      if(a.sunk||b.sunk||used.has(i)||used.has(j)||(a.kind==='cooper'&&b.kind==='cooper'))continue;
+      if(a.sunk||b.sunk||used.has(i)||used.has(j))continue;
+      const holeContact=a.kind==='hole'||b.kind==='hole';
+      if(holeContact){
+        const hole=a.kind==='hole'?a:b,other=hole===a?b:a;
+        if(other.kind!=='hole'){
+          if(other.kind==='electron'&&other.id===hole.id&&s.superTime>=(hole.activeAt||0)&&
+            Math.hypot(a.x-b.x,a.y-b.y)<2*r){
+            removeNumber(s,hole.id,e,{x:hole.x,y:hole.y,radius:r},other);
+          }
+          continue;
+        }
+      }
+      const cooperContact=a.kind==='cooper'&&b.kind==='cooper';
+      if(cooperContact&&(!s.break||
+        ((a.cooperRepelUntil||0)<=s.superTime&&(b.cooperRepelUntil||0)<=s.superTime)))continue;
       const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
       if(d>=2*r||d<1e-9)continue;
       const nx=dx/d,ny=dy/d,overlap=(2*r-d)/2+1e-5;
@@ -185,10 +235,17 @@
         const cue=a.magneticCue?a:b,side=cue===a?1:-1;
         cue.magneticContact={angle:Math.atan2(ny*side,nx*side),start:Date.now()};
       }
-      if(e.first===null&&(a.id===0||b.id===0))e.first=a.id===0?numbers(b):numbers(a);
+      if(e.first===null&&(a.id===0||b.id===0)){
+        const firstTarget=a.id===0?b:a;
+        e.first=numbers(firstTarget);
+        if(s.break&&firstTarget.kind==='electron')s.breakFirstHitUid=firstTarget.uid;
+      }
       const mergeImmune=a.kind==='electron'&&b.kind==='electron'&&
         ((a.mergeImmuneUntil||0)>s.superTime||(b.mergeImmuneUntil||0)>s.superTime);
-      if(a.id&&b.id&&!mergeImmune){used.add(i);used.add(j);transforms.push({a,b,nx,ny,approach,avx:a.vx,avy:a.vy,bvx:b.vx,bvy:b.vy});}
+      const electronCooper=a.id&&b.id&&a.kind!==b.kind;
+      if(a.id&&b.id&&!holeContact&&!cooperContact&&!mergeImmune&&!(electronCooper&&s.andreev===false)){
+        used.add(i);used.add(j);transforms.push({a,b,nx,ny,approach,avx:a.vx,avy:a.vy,bvx:b.vx,bvy:b.vy});
+      }
       else if((a.magneticCue&&b.kind==='cooper')||(b.magneticCue&&a.kind==='cooper')){
         used.add(i);used.add(j);
         const cue=a.magneticCue?a:b,pair=cue===a?b:a;
@@ -214,10 +271,18 @@
         const pair=t.pair,reflected={vx:pair.vx,vy:pair.vy};
         split(s,pair,{inward:t.inward,magneticCue:t.magneticCue},reflected,
           {vx:-t.incoming.vx,vy:-t.incoming.vy});
+        t.magneticCue.magneticCue=false;
       }else if(a.kind==='electron'&&b.kind==='electron'){
-        const factor=s.mergeSpeed==='average'?.5:1;
-        const joined=electron(a,Math.min(a.id,b.id),(a.x+b.x)/2,(a.y+b.y)/2,(avx+bvx)*factor,(avy+bvy)*factor);
+        const aSpeed2=avx*avx+avy*avy,bSpeed2=bvx*bvx+bvy*bvy;
+        const faster=aSpeed2>bSpeed2||(aSpeed2===bSpeed2&&a.id<=b.id)?a:b;
+        const firstHitFusion=s.break&&(a.uid===s.breakFirstHitUid||b.uid===s.breakFirstHitUid);
+        const source=firstHitFusion?faster:a;
+        const vx=firstHitFusion?(source===a?avx:bvx):(avx+bvx)/2;
+        const vy=firstHitFusion?(source===a?avy:bvy):(avy+bvy)/2;
+        const joined=electron(source,Math.min(a.id,b.id),(a.x+b.x)/2,(a.y+b.y)/2,vx,vy);
+        if(firstHitFusion)delete s.breakFirstHitUid;
         joined.kind='cooper';joined.ids=[a.id,b.id];stop(a);stop(b);balls.push(joined);
+        if(s.break)joined.cooperRepelUntil=s.superTime+.08;
       }else{
         const source=a.kind==='electron'?a:b;
         const ex=source===a?avx:bvx,ey=source===a?avy:bvy;
@@ -225,12 +290,20 @@
         a.vx=avx-impulse*nx;a.vy=avy-impulse*ny;
         b.vx=bvx+impulse*nx;b.vy=bvy+impulse*ny;
         const ev=Math.hypot(ex,ey),dx=ev?ex/ev:-nx,dy=ev?ey/ev:-ny;
-        if(!s.break||s.breakHoles!=='off')newHole(s,source.x-dx*24,source.y-dy*24,-ex,-ey);
+        if(!s.break){
+          if(s.andreev==='ball'){
+            if(balls.reduce((count,ball)=>count+!ball.sunk,0)<maxBalls){
+              const hole=electron(source,source.id,source.x-dx*24,source.y-dy*24,-ex,-ey,true);
+              hole.kind='hole';hole.activeAt=s.superTime+.06;balls.push(hole);
+            }
+          }else newHole(s,source.x-dx*24,source.y-dy*24,-ex*.5,-ey*.5);
+        }
         source.kind='cooper';source.ids=[source.id,source.id];
+        if(s.break)source.cooperRepelUntil=s.superTime+.08;
       }
     }
     for(const b of balls){
-      if(b.sunk||!b.id)continue;
+      if(b.sunk||!b.id||b.kind==='hole')continue;
       const visible=Number.isFinite(b.x)&&Number.isFinite(b.y)&&
         b.q.every(Number.isFinite)&&
         b.x>=T.left-2*r&&b.x<=T.right+2*r&&b.y>=T.top-2*r&&b.y<=T.bottom+2*r;
@@ -247,7 +320,7 @@
   function moving(s){return P.moving(s.balls)||s.holes.some(h=>speed(h)>.1);}
   function valid(s,x,y){
     return x>=T.left+r&&x<=T.right-r&&y>=T.top+r&&y<=T.bottom-r
-      && !s.balls.some(b=>b.id&&!b.sunk&&Math.hypot(b.x-x,b.y-y)<2*r+.1)
+      && !s.balls.some(b=>b.id&&!b.sunk&&b.kind!=='hole'&&Math.hypot(b.x-x,b.y-y)<2*r+.1)
       && !P.pockets.some(([px,py],i)=>Math.hypot(px-x,py-y)<P.pocketRadius(i)+r)
       && !s.holes.some(h=>Math.hypot(h.x-x,h.y-y)<21);
   }

@@ -20,6 +20,7 @@
     uniform float ballId;
     uniform float otherId;
     uniform float cooper;
+    uniform float hole;
     uniform float opacity;
     uniform float edgeWidth;
     uniform sampler2D numbers;
@@ -53,6 +54,7 @@
       }
       // A flat lower rim matches the supplied artwork.
       if(normal.y > 0.7 && normal.z < 0.65) color *= 0.72;
+      if(hole > 0.5) color = vec3(1.0) - color;
       gl_FragColor = vec4(color*coverage*opacity,coverage*opacity);
     }
   `;
@@ -111,7 +113,7 @@
         throw new Error(gl.getProgramInfoLog(this.program));
       gl.useProgram(this.program);
       this.uniforms={};
-      for(const name of ['center','radius','orientation','baseColor','otherColor','ballId','otherId','cooper','opacity','edgeWidth','numbers'])
+      for(const name of ['center','radius','orientation','baseColor','otherColor','ballId','otherId','cooper','hole','opacity','edgeWidth','numbers'])
         this.uniforms[name]=gl.getUniformLocation(this.program,name);
       const buffer=gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -169,6 +171,7 @@
         gl.uniform1f(u.ballId,first);
         gl.uniform1f(u.otherId,second);
         gl.uniform1f(u.cooper,ball.kind==='cooper'?1:0);
+        gl.uniform1f(u.hole,ball.kind==='hole'?1:0);
         gl.drawArrays(gl.TRIANGLES,0,6);
       }
     }
