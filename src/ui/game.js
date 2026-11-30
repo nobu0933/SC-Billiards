@@ -2,7 +2,7 @@
   'use strict';
   const $=id=>document.getElementById(id),P=PoolPhysics,R=PoolRules;
   const ctx=$('table').getContext('2d'),pc=$('power-art').getContext('2d');
-  let lang='en',rule=8,variant='super',reflectionGuide=true,match=null,music=true,drag=null,power=0,scale=1,rotated=false,offsetX=0,offsetY=0;
+  let lang='en',rule=8,variant='super',reflectionGuide=true,match=null,sound=true,music=true,drag=null,power=0,scale=1,rotated=false,offsetX=0,offsetY=0;
   let online=null,modalAction='home',onlineStatus='';
   const inputBlocked=()=>!!online&&!online.canControl();
   const andreev=true,samePairReturn=false; // Fixed rules: POCKET / SPLIT.
@@ -122,7 +122,7 @@
     $('set-result').hidden=!ended||live.mode==='practice';
     $('set-scoreboard').hidden=live.mode==='practice';
     const heading=live.mode==='practice'?(live.winner===0?tr('clear'):tr('lose')):
-      name(live.winner)+(lang==='ja'?'がセットを獲得！':' wins the set!');
+      (online?(live.winner===online.seat?'You':'Opponent'):name(live.winner))+(lang==='ja'?'がセットを獲得！':' wins the set!');
     if(ended&&$('set-heading').textContent!==heading)$('set-heading').textContent=heading;
     const incremented=performance.now()-resultStarted>=750;
     for(const [side,turn] of [['left',online?1-online.seat:1],['right',online?online.seat:0]]){
@@ -131,7 +131,7 @@
       label.textContent=setScores[turn];
       label.setAttribute('aria-label',name(turn)+': '+setScores[turn]+(lang==='ja'?' セット':' sets'));
       label.style.left=(side==='left'?player.offsetLeft+player.offsetWidth+12:player.offsetLeft-48)+'px';
-      $('set-'+side+'-name').textContent=name(turn);
+      $('set-'+side+'-name').textContent=online?(turn===online.seat?'You':'Opponent'):name(turn);
       const number=$('set-'+side+'-number');
       const winning=ended&&turn===awardedWinner;
       number.querySelector('.set-score-old').textContent=setScores[turn]-(winning?1:0);
@@ -139,7 +139,23 @@
       number.classList.toggle('score-increment',winning&&incremented);
     }
   }
+  function syncLobbyLanguage(){
+    const ja=lang==='ja';
+    $('online-heading').textContent=ja?'オンライン対戦':'Online match';
+    $('online-instructions').textContent=ja?'パスワードを入力してフレンドマッチ\n空欄の場合世界中のプレイヤーとランダムマッチ':'Enter a password for a friend match\nLeave blank to match with players worldwide';
+    $('passphrase').placeholder=ja?'4桁の数字を入力':'Enter up to 4 digits';
+    $('passphrase').setAttribute('aria-label',ja?'対戦パスワード':'Match password');
+    $('online-join').textContent=ja?'対戦':'Join';
+    $('online-cancel').textContent=ja?'キャンセル':'Cancel';
+  }
+  function lobbyWaiting(waiting){
+    $('passphrase').hidden=waiting;$('passphrase').readOnly=waiting;
+    $('online-password').hidden=!waiting;
+    $('online-password').textContent=$('passphrase').value.split('').join(' ')||(lang==='ja'?'ランダムマッチ':'Random match');
+    $('online-join').disabled=waiting;
+  }
   function sync(){
+    syncLobbyLanguage();
     $('english').setAttribute('aria-pressed',lang==='en');$('japanese').setAttribute('aria-pressed',lang==='ja');
     $('question').textContent=modalAction==='home'?tr('home'):(lang==='ja'?(modalAction==='surrender'?'このセットを降参しますか？':'対戦から退出しますか？ セット途中なら敗北になります。'):(modalAction==='surrender'?'Surrender this set?':'Leave the match? An unfinished set counts as a loss.'));$('cancel').textContent=tr('cancel');$('confirm').textContent=modalAction==='home'?tr('yes'):(lang==='ja'?'はい':'Confirm');$('again').textContent=tr('again');$('power-label').textContent=tr('power');
     if(!match)return;
@@ -155,7 +171,8 @@
       $(id).hidden=live.mode==='practice'&&turn===1;
       $(id).classList.toggle('active',live.turn===turn);
       $(id).querySelector('.name').textContent=name(turn,true);
-      $(id).querySelector('.you-tag').hidden=!online||turn!==online.seat;
+      $(id).querySelector('.you-tag').hidden=!online;
+      $(id).querySelector('.you-tag').textContent=turn===online?.seat?'You':'Opponent';
       const seconds=live.turn===turn?(online?online.live.remaining(online.now()):match.remaining()):60;
       $(id).classList.toggle('time-warning',live.mode!=='practice'&&live.winner===null&&live.turn===turn&&seconds<10);
       $(id).querySelector('.clock').textContent=live.mode==='practice'?'':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
@@ -167,9 +184,12 @@
     $('low-owner').textContent=s.groups.includes('low')?name(s.groups.indexOf('low'))+' ▸':'';
     $('high-owner').textContent=s.mode!=='practice'&&s.groups.includes('high')?'◂ '+name(s.groups.indexOf('high')):'';
     if(s.mode==='practice'&&s.groups[0]==='high'){$('low-owner').textContent='';$('high-owner').textContent='◂ '+name(0);}
-    $('message').textContent=onlineStatus||rendererError || (match.replay?tr('replay'):match.phase==='ended'?(s.mode==='practice'?(s.winner===0?tr('clear'):tr('lose')):name(s.winner)+' '+tr('win')):tr(match.message));
-    $('again').hidden=match.phase!=='ended'||!!online?.peerLeft;
-    $('again').disabled=!!online?.nextWaiting;
+    $('message').textContent=onlineStatus||rendererError || (match.replay?tr('replay'):match.phase==='ended'?(s.mode==='practice'?(s.winner===0?tr('clear'):tr('lose')):name(s.winner)+' '+tr('win')):online&&live.turn!==online.seat&&['aiming','placing'].includes(online.live.phase)?(lang==='ja'?'相手が操作中':'Opponent is playing'):tr(match.message));
+    $('set-result').classList.toggle('online-result',!!online);
+    $('online-result-message').textContent=onlineStatus;
+    $('again').hidden=match.phase!=='ended';
+    if(online?.peerLeft)$('again').textContent=lang==='ja'?'退出':'Leave';
+    $('again').disabled=!!online?.nextWaiting&&!online.peerLeft;
     $('message').hidden=match.phase==='ended';
     $('undo').disabled=!match.canUndo();
     $('replay').disabled=!match.replay&&!match.canReplay();
@@ -190,7 +210,7 @@
       ?match.pendingPower*(1-match.replay.drawTime/match.replay.drawDuration)
       :match.replay?.stage==='ready'?match.pendingPower
       :match.phase==='striking'||match.replay?.stage==='striking'
-        ?match.pendingPower*Math.max(0,match.strikeTime/.12):(match.cpuPower||power);
+        ?match.pendingPower*Math.max(0,match.strikeTime/.12):(match.cpuPower||(online&&match.state.turn!==online.seat?match.previewPower||0:power));
     const distance=17+shownPower*80;
     const ball=match.state.balls[0];
     return {angle,dx,dy,x:ball.x-dx*distance,y:ball.y-dy*distance};
@@ -261,11 +281,6 @@
     [[P.T.left,P.T.top],[P.T.right,P.T.bottom]],9);
   function draw(){
     if(!match)return;
-    $('undo').hidden=$('home').hidden=!!online;
-    $('surrender').hidden=$('leave-online').hidden=!online;
-    $('surrender').textContent=lang==='ja'?'降参':'Surrender';
-    $('leave-online').textContent=lang==='ja'?'退出':'Leave';
-    $('surrender').disabled=!!online&&(online.peerLeft||online.live?.phase==='ended');
     const s=match.state,c=s.balls[0];
     ctx.clearRect(0,0,1080,720);
     front.clearRect(0,0,1080,720);
@@ -398,7 +413,7 @@
       ?match.pendingPower*(1-match.replay.drawTime/match.replay.drawDuration)
       :match.replay?.stage==='ready'?match.pendingPower
       :match.phase==='striking'||match.replay?.stage==='striking'
-        ?match.pendingPower*Math.max(0,match.strikeTime/.12):(match.cpuPower||power);
+        ?match.pendingPower*Math.max(0,match.strikeTime/.12):(match.cpuPower||(online&&match.state.turn!==online.seat?match.previewPower||0:power));
     const top=9+gauge*270;
     pc.save();pc.beginPath();pc.roundRect(10,8,23,413,9);pc.clip();
     pc.fillStyle=['#c9df54','#e5df53','#e5a34e','#df6250'][Math.min(3,Math.floor(gauge*4))];pc.fillRect(10,8,23,top-8);
@@ -408,24 +423,37 @@
   }
   function onlineError(error){
     const code=String(error?.code||error?.message||'');
-    const message=code.toLowerCase().includes('permission')
+    const message=code==='wait-timeout'?(lang==='ja'?'30秒以内に対戦相手が見つからなかったためキャンセルしました。':'No opponent found within 30 seconds. Matchmaking cancelled.') :code.toLowerCase().includes('permission')
       ?(lang==='ja'?'Firebaseのアクセスルールを公開してください。':'Publish the Firebase access rules first.')
-      :code==='phrase'?(lang==='ja'?'合言葉は4〜64文字で入力してください。':'Use a passphrase of 4–64 characters.')
+      :code==='phrase'?(lang==='ja'?'合言葉は数字4桁以内で入力してください（空欄でランダム対戦）。':'Use up to four digits, or leave blank for random matchmaking.')
       :(lang==='ja'?'オンライン接続に失敗しました。通信環境とFirebase設定を確認してください。':'Connection failed. Check your network and Firebase settings.');
     $('online-status').textContent=message;if(online?.live)onlineStatus=message;
+    if(code==='wait-timeout'){online=null;lobbyWaiting(false);}
   }
+  $('passphrase').oninput=e=>{e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,4);};
   $('online-form').onsubmit=async e=>{
     e.preventDefault();if(online)return;
-    $('online-join').disabled=true;
+    lobbyWaiting(true);
     const session=new PoolOnline({error:onlineError,
-      status:value=>{const msg=value==='waiting'?(lang==='ja'?'対戦相手を待っています…':'Waiting for an opponent…'):(lang==='ja'?'相手が退出または切断しました。退出ボタンで戻れます。':'Opponent left or disconnected. Use Leave to return.');$('online-status').textContent=msg;if(value!=='waiting')onlineStatus=msg;},
+      status:value=>{
+        const messages={waiting:['対戦相手を待っています…','Waiting for an opponent…'],left:['相手が退出しました','The other player has left.'],
+          'result-timeout':['30秒以内に選択されなかったため退出しました','You left because no selection was made within 30 seconds.'],
+          'idle-timeout':['90秒間操作しなかったため退出します','You are leaving after 90 seconds without input.']};
+        const msg=(messages[value]||messages.left)[lang==='ja'?0:1];
+        $('online-status').textContent=msg;if(value!=='waiting')onlineStatus=msg;
+        if(value==='idle-timeout'){$('idle-question').textContent=msg;$('idle-exit').textContent=lang==='ja'?'退出':'Leave';$('idle-modal').hidden=false;}
+      },
       start:(m,meta,seat,scores)=>{rule=meta.rule;variant=meta.variant;setScores=[...scores];onlineStatus='';session.nextWaiting=false;$('online-lobby').hidden=true;start('online',m.state.turn,true,m);}
     });online=session;
-    const phrase=$('passphrase').value;$('passphrase').value='';
+    const phrase=$('passphrase').value;$('passphrase').readOnly=true;
     try{await session.connect(phrase,{rule,variant,name:$('player-name').value});}
-    catch(error){onlineError(error);await session.leave();if(online===session)online=null;$('online-join').disabled=false;}
+    catch(error){onlineError(error);await session.leave();if(online===session)online=null;lobbyWaiting(false);}
   };
-  $('online-cancel').onclick=async()=>{if(online){await online.leave();online=null;}$('online-lobby').hidden=true;$('online-join').disabled=false;};
+  $('idle-exit').onclick=()=>{$('idle-modal').hidden=true;modalAction='leave';$('confirm').click();};
+  document.addEventListener('pointerdown',()=>online?.touch(),true);
+  document.addEventListener('pointermove',e=>{if(e.buttons)online?.touch();},true);
+  window.addEventListener('pagehide',()=>{if(online?.presence)online.d.set(online.presence,{left:true,time:online.d.serverTimestamp()}).catch(()=>{});});
+  $('online-cancel').onclick=async()=>{if(online){await online.leave();online=null;}$('online-lobby').hidden=true;lobbyWaiting(false);};
   for(const [id,action] of [['surrender','surrender'],['leave-online','leave']])$(id).onclick=()=>{modalAction=action;$('modal').hidden=false;drag=null;rightImpactDrag=null;power=0;sync();$('cancel').focus();};
   $('player-name').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^a-z0-9]/gi,'').slice(0,10);});
   $('english').onclick=()=>{lang='en';document.documentElement.lang=lang;sync();};
@@ -438,10 +466,13 @@
     for(const other of document.querySelectorAll('[data-variant]'))other.setAttribute('aria-pressed',other===b);
   };
   for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
-    if(b.dataset.mode==='online'){$('online-lobby').hidden=false;$('online-join').disabled=false;$('online-status').textContent=lang==='ja'?'同じ合言葉の相手と対戦します。匿名ID・表示名・対戦データをFirebaseに送信します。':'Match by passphrase. Firebase receives an anonymous ID, display name and game data.';$('passphrase').focus();return;}start(b.dataset.mode);
+    if(b.dataset.mode==='online'){$('online-lobby').hidden=false;lobbyWaiting(false);syncLobbyLanguage();$('online-status').textContent='';$('passphrase').focus();return;}start(b.dataset.mode);
   };
   for(const b of document.querySelectorAll('.music'))b.onclick=()=>{
-    music=!music;audio.setEnabled(music);for(const other of document.querySelectorAll('.music')){other.querySelector('img').src='assets/icon/bgm-'+(music?'on':'off')+'.svg';other.setAttribute('aria-pressed',music);}
+    music=!music;for(const other of document.querySelectorAll('.music')){other.querySelector('img').src='assets/icon/bgm-'+(music?'on':'off')+'.svg';other.setAttribute('aria-pressed',music);}
+  };
+  for(const b of document.querySelectorAll('.sound'))b.onclick=()=>{
+    sound=!sound;audio.setEnabled(sound);for(const other of document.querySelectorAll('.sound')){other.querySelector('img').src='assets/icon/sound-'+(sound?'on':'off')+'.svg';other.setAttribute('aria-pressed',sound);}
   };
   $('home').onclick=()=>{modalAction='home';sync();$('modal').hidden=false;drag=null;rightImpactDrag=null;power=0;$('cancel').focus();};
   $('cancel').onclick=()=>{$('modal').hidden=true;$('home').focus();};
@@ -451,10 +482,11 @@
   $('replay').onclick=()=>{if(online){online.toggleReplay();match=online.replay||online.live;}else match.toggleReplay();drag=null;rightImpactDrag=null;power=0;sync();};
   $('reflection-guide').onclick=()=>{
     reflectionGuide=!reflectionGuide;
+    $('reflection-guide').querySelector('img').src='assets/icon/'+(reflectionGuide?'reflection-guide':'reflection-guide-off')+'.svg';
     $('reflection-guide').setAttribute('aria-pressed',reflectionGuide);
     $('reflection-guide').setAttribute('aria-label',reflectionGuide?'Hide reflection guides':'Show reflection guides');
   };
-  $('again').onclick=()=>{if(online){online.nextWaiting=true;online.send({type:'next'});sync();}else start(match.state.mode,match.state.mode==='practice'?0:1-match.breaker,true);};
+  $('again').onclick=()=>{if(online){if(online.peerLeft){modalAction='leave';$('confirm').click();return;}online.nextWaiting=true;onlineStatus=lang==='ja'?'相手の選択を待っています':'Waiting for the other player';online.send({type:'next'});sync();}else start(match.state.mode,match.state.mode==='practice'?0:1-match.breaker,true);};
   $('table').onpointerdown=e=>{
     if(e.button!==0)return;
     if(!match||match.isCPU()||inputBlocked()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
@@ -540,7 +572,7 @@
     const now=Date.now();
     const elapsed=Math.max(0,(now-lastUpdate)/1000);
     lastUpdate=now;
-    if(online?.live){online.tick(elapsed);match=online.replay||online.live;audio.flush(match.soundEvents);}else if(match){match.update(elapsed,now);audio.flush(match.soundEvents);}
+    if(online?.live){online.localPower=power;online.tick(elapsed);match=online.replay||online.live;audio.flush(match.soundEvents);}else if(match){match.update(elapsed,now);audio.flush(match.soundEvents);}
   }
   // Rendering may stop in a hidden tab. A shared clock prevents double stepping.
   setInterval(advanceSimulation,100);
@@ -555,7 +587,7 @@
     advanceSimulation();
     if(match){
       if(['break-alert','striking','moving'].includes(match.phase)){power=0;drag=null;rightImpactDrag=null;}
-      draw();if(now-lastUI>100){sync();lastUI=now;}
+      if(online)online.drawPreview(draw);else draw();if(now-lastUI>100){sync();lastUI=now;}
     }
     requestAnimationFrame(frame);
   }

@@ -105,11 +105,23 @@
             },
             "$other": {
               ".validate": false
+            },
+            "activity": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 1000"
+            },
+            "readyRound": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
             }
           }
         },
         "$other": {
           ".validate": false
+        },
+        "preview": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('rooms').child($room).child('meta/host').val() === auth.uid || root.child('rooms').child($room).child('meta/guest').val() === auth.uid)",
+            ".validate": "newData.isString() && newData.val().length <= 500"
+          }
         }
       }
     }

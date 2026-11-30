@@ -22,7 +22,7 @@
 <section id="title-screen">
 <input id="player-name" aria-label="Player name" maxlength="10" value="Player" autocomplete="off" spellcheck="false">
 <h1>SC BILLIARDS</h1>
-<div class="title-actions"><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><div class="segments"><button id="english" aria-pressed="true">English</button><button id="japanese" aria-pressed="false">日本語</button></div></div>
+<div class="title-actions"><button class="icon sound" aria-label="Sound effects" aria-pressed="true"><img src="assets/icon/sound-on.svg" alt=""></button><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><div class="segments"><button id="english" aria-pressed="true">English</button><button id="japanese" aria-pressed="false">日本語</button></div></div>
 <canvas id="diagram" width="360" height="180" aria-label="Rack preview"></canvas>
 <div class="segments rule-select"><button data-rule="8" aria-pressed="true">8–Ball</button><button data-rule="9" aria-pressed="false">9–Ball</button></div>
 <div class="segments variant-select"><button data-variant="normal" aria-pressed="false">NORMAL</button><button data-variant="super" aria-pressed="true">SUPER</button></div>
@@ -34,7 +34,7 @@
 <canvas id="ball-layer" width="1080" height="720" aria-hidden="true"></canvas>
 <canvas id="front-layer" width="1080" height="720" aria-hidden="true"></canvas>
 <div id="set-result" hidden role="status" aria-live="polite">
-  <p id="set-heading"></p>
+  <p id="set-heading"></p><p id="online-result-message"></p>
   <div id="set-scoreboard">
     <span id="set-left-name" class="set-name"></span><span></span><span id="set-right-name" class="set-name"></span>
     <span id="set-left-number" class="set-number"><span class="set-score-old"></span><span class="set-score-new"></span></span><span class="set-divider">–</span><span id="set-right-number" class="set-number"><span class="set-score-old"></span><span class="set-score-new"></span></span>
@@ -42,7 +42,7 @@
 </div>
 <span id="mode-label"></span>
 <div id="break-alert" role="alert" hidden></div>
-<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button id="replay" class="icon" aria-label="Replay" disabled><img src="assets/icon/replay.svg" alt=""></button><button id="reflection-guide" class="icon" aria-label="Hide reflection guides" aria-pressed="true"><img src="assets/icon/reflection-guide.svg" alt=""></button><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="surrender" class="online-action" hidden>降参</button><button id="leave-online" class="online-action" hidden>退出</button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
+<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button id="replay" class="icon" aria-label="Replay" disabled><img src="assets/icon/replay.svg" alt=""></button><button id="reflection-guide" class="icon" aria-label="Hide reflection guides" aria-pressed="true"><img src="assets/icon/reflection-guide.svg" alt=""></button><button class="icon sound" aria-label="Sound effects" aria-pressed="true"><img src="assets/icon/sound-on.svg" alt=""></button><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="surrender" class="online-action" hidden>降参</button><button id="leave-online" class="online-action" hidden>退出</button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
 <button id="impact" aria-label="Cue ball strike point"><span id="impact-dot"></span></button>
 <button id="power" aria-label="Drag down to shoot"><canvas id="power-art" width="44" height="426"></canvas></button><span id="power-label">POWER</span>
 <div id="left-player" class="player"><span class="name"></span><span class="clock"></span><small class="you-tag" hidden>You</small></div>
@@ -53,7 +53,8 @@
 <p id="message" role="status" aria-live="polite"></p>
 <button id="again" hidden></button>
 </section>
-<div id="online-lobby" hidden><form class="dialog" id="online-form"><p>ONLINE</p><input id="passphrase" type="password" minlength="4" maxlength="64" autocomplete="off" placeholder="Passphrase / 合言葉"><p id="online-status" role="status"></p><button id="online-join" type="submit">Join / 対戦</button><button id="online-cancel" type="button">Cancel / キャンセル</button></form></div>
+<div id="online-lobby" hidden><form class="dialog" id="online-form"><p id="online-heading">Online match</p><p id="online-instructions"></p><input id="passphrase" type="text" inputmode="numeric" pattern="[0-9]{0,4}" maxlength="4" autocomplete="off" placeholder="Enter up to 4 digits" aria-label="Match password"><p id="online-password" hidden></p><p id="online-status" role="status"></p><button id="online-join" type="submit">Join</button><button id="online-cancel" type="button">Cancel</button></form></div>
+<div id="idle-modal" hidden><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="idle-question"><p id="idle-question"></p><button id="idle-exit">退出</button></div></div>
 <div id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="question"><p id="question"></p><button id="cancel"></button><button id="confirm"></button></div></div>
 </main>
 </body>

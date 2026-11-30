@@ -38,3 +38,62 @@ test('replay is isolated while the authoritative online clock and table continue
  m.deadline=host.now()-1;host.tick(.2);
  assert.ok(['striking','moving'].includes(m.phase));assert.equal(host.replay,null);
 });
+
+test('idle time pauses on the other turn, resumes, and clicking resets only the local player',()=>{
+ const {host}=pair();let now=100000;host.now=()=>now;host.clockAt=now;host.clockTurn=0;
+ host.live.update=()=>{};host.preview=()=>{};host.writePresence=async()=>{};
+ now+=50000;host.tick(50);assert.equal(host.idle[0],50000);
+ host.live.state.turn=1;host.tick(0);now+=40000;host.tick(40);
+ assert.equal(host.idle[0],50000);assert.equal(host.idle[1],40000);
+ host.touch();assert.equal(host.idle[0],50000);
+ host.live.state.turn=0;host.tick(0);host.touch();assert.equal(host.idle[0],0);
+ now+=90000;host.tick(90);assert.equal(host.retired,true);assert.equal(host.live.state.winner,1);
+});
+
+test('an unselected result retires after 30 seconds without changing the completed winner',()=>{
+ const {host}=pair();let now=100000;host.now=()=>now;host.live.update=()=>{};host.preview=()=>{};host.writePresence=async()=>{};
+ host.live.phase='ended';host.live.state.winner=0;host.tick(0);
+ now+=29999;host.tick(29.999);assert.equal(host.retired,false);
+ now++;host.tick(.001);assert.equal(host.retired,true);assert.equal(host.live.state.winner,0);
+});
+
+test('remote idle retirement delivers the reason and cannot be overwritten by a late frame',()=>{
+ const {host,guest}=pair();const statuses=[];guest.cb.status=s=>statuses.push(s);guest.writePresence=async()=>{};
+ host.peerExit('idle-timeout');
+ const frame={v:host.version+1,round:host.round,scores:host.scores,body:PoolOnlineCodec.pack(host.live),shot:'null',closed:true};
+ guest.receive(frame);assert.equal(guest.retired,true);assert.equal(guest.live.state.winner,0);
+ assert.ok(statuses.includes('idle-timeout'));
+ guest.receive({...frame,v:frame.v+1,closed:false});assert.equal(guest.retired,true);
+});
+
+test('remote previews interpolate all controls while authoritative state stays at the received target',()=>{
+ const {host}=pair();host.seat=1;let now=1000;host.now=()=>now;
+ const m=host.live,c=m.state.balls[0],x=c.x,y=c.y;m.angle=Math.PI-.1;m.state.break=false;
+ host.acceptPreview({round:1,x:x+5,y:y+5,angle:-Math.PI+.1,impact:{x:.4,y:.8},power:.8});
+ assert.equal(c.x,x+5);assert.equal(m.previewPower,.8);
+ now+=150;const v=host.visualPreview();
+ assert.equal(v.x,x+2.5);assert.equal(v.y,y+2.5);assert.ok(Math.abs(v.angle-Math.PI)<1e-10);
+ assert.equal(v.impact.y,.4);assert.equal(v.power,.4);
+ host.drawPreview(()=>{assert.equal(c.x,x+2.5);assert.equal(m.previewPower,.4);});
+ assert.equal(c.x,x+5);assert.equal(m.previewPower,.8);
+ host.acceptPreview({round:1,x:x+8,y:y+8,angle:0,impact:{x:0,y:0},power:.2});
+ assert.equal(host.visualPreview().x,v.x);
+ now+=300;assert.equal(host.visualPreview().x,x+8);
+});
+
+test('replay return snaps to the current table instead of interpolating from replay controls',()=>{
+ const {host}=pair();host.seat=1;host.live.update=()=>{};
+ host.replay={deadline:0,advanceReplay(){this.replay=null;},replay:{}};
+ host.previewTween={from:{},to:{},start:0};host.tick(0);
+ assert.equal(host.replay,null);assert.equal(host.previewTween,null);
+});
+
+test('slow preview writes never accumulate a queue of stale aim positions',async()=>{
+ const {host}=pair();const sent=[];let finish;
+ host.db={};host.ref=p=>p;host.d={set:(p,value)=>{sent.push(JSON.parse(value));return new Promise(r=>finish=r);}};
+ host.preview();host.live.angle=.5;host.preview();host.live.angle=.8;host.preview();
+ assert.equal(sent.length,1);
+ finish();await new Promise(r=>setImmediate(r));host.preview();
+ assert.equal(sent.length,2);assert.equal(sent[1].angle,.8);
+ finish();
+});

@@ -54,7 +54,20 @@ h1{position:absolute;top:57px;left:0;width:100%;margin:0;text-align:center;font-
 @media(prefers-reduced-motion:reduce){#set-scoreboard .score-increment .set-score-old{animation:none;opacity:0}#set-scoreboard .score-increment .set-score-new{animation:none;opacity:1;transform:none}}
 
 #online-lobby{position:absolute;inset:0;background:#14241b99;display:grid;place-items:center;z-index:5}
-#online-form{width:570px}#passphrase{width:100%;padding:10px 16px;border:2px solid #a68e76;border-radius:10px;background:#fff5e8;font-size:23px}#online-status{font-size:18px;line-height:1.5}
+#online-form{width:540px;min-width:0;padding:28px 30px}
+#online-heading{margin:0 0 18px;font-size:26px}
+#online-instructions{white-space:pre-line;font-size:18px;line-height:1.6;margin:0 0 22px}
+#passphrase{display:block;width:260px;height:56px;margin:0 auto;padding:10px 12px;border:2px solid #a68e76;border-radius:10px;background:#fff5e8;font-size:28px;text-align:center;font-variant-numeric:tabular-nums}
+#passphrase::placeholder{font-size:20px;letter-spacing:0}
+#online-password{display:flex;align-items:center;justify-content:center;min-height:56px;margin:0;font-size:32px;font-variant-numeric:tabular-nums;white-space:pre}
+#online-status{min-height:27px;font-size:18px;line-height:1.5;margin:18px 0 8px}
 .online-action{height:39px;padding:0 12px;font-size:18px}
-.you-tag{position:absolute;right:12px;top:5px;font-size:12px;line-height:1;color:#fff}
+.you-tag{position:absolute;left:24px;top:7px;font-size:12px;line-height:1;color:#fff}
 #modal{z-index:6}
+
+#online-result-message{position:absolute;top:190px;width:100%;margin:0;font-size:17px;line-height:1.4}
+
+#idle-modal{position:absolute;inset:0;background:#14241b99;display:grid;place-items:center;z-index:7}
+
+#set-result.online-result #set-heading{margin-bottom:20px}
+#set-result.online-result .set-number{height:88px;font-size:72px;line-height:88px}

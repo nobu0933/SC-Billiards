@@ -26,6 +26,10 @@ test('room membership, private state, lobby isolation and concurrent claims',asy
  await assertSucceeds(set(ref(guest,path+'/requests/'+result.guest),JSON.stringify({type:'shot',seq:1})));
  await assertFails(set(ref(outsider,path+'/requests/'+result.guest),'{}'));
  await assertFails(set(ref(guest,path+'/presence/host'),{time:Date.now()}));
+ await assertSucceeds(set(ref(guest,path+'/presence/'+result.guest),{time:Date.now(),activity:Date.now(),readyRound:1,left:false}));
+ await assertSucceeds(set(ref(guest,path+'/preview/'+result.guest),JSON.stringify({round:1,angle:.2,x:300,y:300,impact:{x:0,y:0}})));
+ await assertFails(set(ref(guest,path+'/preview/host'),'{}'));
+ await assertFails(set(ref(outsider,path+'/preview/'+result.guest),'{}'));
  await assertFails(set(ref(guest,path+'/requests/'+result.guest),'x'.repeat(1001)));
  await assertSucceeds(set(ref(host,'lobbies/'+hash),null));
 });
