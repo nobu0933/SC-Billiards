@@ -1,5 +1,5 @@
 :root{font-family:Bahnschrift,"Segoe UI","Yu Gothic",Arial,sans-serif;font-weight:600;font-stretch:normal;color:#fff;background:#648400;font-synthesis:none}
-*{box-sizing:border-box}body{margin:0;overflow:hidden}button,input{font:inherit}button{cursor:pointer;border:0;color:#171b18;background:#e6ccb5;border-radius:12px;box-shadow:0 5px #a68e76;font-size:22px;touch-action:none}button:active,button[aria-pressed=true]{transform:translateY(4px);box-shadow:0 1px #a68e76}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid #e8eb66;outline-offset:4px}[hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0;overflow:hidden}button,input{font:inherit}button{cursor:pointer;border:0;color:#171b18;background:#e6ccb5;border-radius:12px;box-shadow:0 5px #a68e76;font-size:22px;touch-action:none}button:active{transform:translateY(4px);box-shadow:0 1px #a68e76}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid #e8eb66;outline-offset:4px}[hidden]{display:none!important}
 #stage{position:absolute;width:1080px;height:720px;transform-origin:0 0;overflow:hidden}section{position:absolute;inset:0}
 h1{position:absolute;top:57px;left:0;width:100%;margin:0;text-align:center;font-size:40px;letter-spacing:1px;font-weight:700;pointer-events:none}
 #player-name{position:absolute;left:61px;top:64px;width:191px;height:42px;background:#e6ccb5;border:0;border-radius:24px;padding:0 17px;font-size:25px;color:#171b18}
@@ -35,15 +35,20 @@ h1{position:absolute;top:57px;left:0;width:100%;margin:0;text-align:center;font-
 /* Set totals sit outside the clipped turn frames, toward the message. */
 .live-set-score{position:absolute;top:642px;width:36px;text-align:center;font-size:32px;line-height:40px;color:#e5ec91;font-variant-numeric:tabular-nums;pointer-events:none}
 #set-result{position:absolute;left:270px;top:204px;width:540px;text-align:center;pointer-events:none;color:#fff;text-shadow:0 2px 5px #14241b;isolation:isolate}
-#set-result:before{content:"";position:absolute;inset:-20px -24px;background:#1e2a22d9;border-radius:20px;z-index:-1}
+#set-result:before{content:"";position:absolute;left:-24px;right:-24px;top:-20px;height:306px;background:#1e2a22d9;border-radius:20px;z-index:-1}
 #set-heading{font-size:26px;font-weight:600;line-height:1.4;margin:0 0 28px}
 #set-scoreboard{display:grid;grid-template-columns:1fr 54px 1fr;align-items:center;row-gap:8px}
 .set-name{font-size:28px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.set-number{font-size:88px;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums}
+.set-number{position:relative;display:block;height:110px;overflow:hidden;font-size:88px;line-height:110px;font-weight:600;font-variant-numeric:tabular-nums}
+.set-number>span{position:absolute;inset:0;display:block}
+.set-score-new{opacity:0;transform:translateY(-100%)}
 .set-divider{font-size:46px}
-#set-scoreboard .score-increment{color:#e5ec91;animation:set-score-increment .65s ease-out both}
+#set-scoreboard .score-increment{color:#e5ec91}
+#set-scoreboard .score-increment .set-score-old{animation:set-score-old .65s ease-in-out both}
+#set-scoreboard .score-increment .set-score-new{animation:set-score-new .65s ease-in-out both}
 #again{top:660px;height:38px}
-#again.next-set{top:456px;height:42px}
+#again.next-set{top:432px;height:42px}
 #break-alert{position:absolute;left:540px;top:337px;transform:translate(-50%,-50%);padding:24px 48px;border-radius:16px;background:#1e2a22ed;color:#fff;font-size:32px;text-align:center;white-space:nowrap;pointer-events:none}
-@keyframes set-score-increment{0%{transform:translateY(12px) scale(.8);opacity:.4}45%{transform:translateY(-5px) scale(1.2);opacity:1}100%{transform:translateY(0) scale(1);opacity:1}}
-@media(prefers-reduced-motion:reduce){#set-scoreboard .score-increment{animation:none}}
+@keyframes set-score-old{from{transform:translateY(0);opacity:1}to{transform:translateY(100%);opacity:0}}
+@keyframes set-score-new{from{transform:translateY(-100%);opacity:0}to{transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){#set-scoreboard .score-increment .set-score-old{animation:none;opacity:0}#set-scoreboard .score-increment .set-score-new{animation:none;opacity:1;transform:none}}

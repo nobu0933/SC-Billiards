@@ -5,6 +5,8 @@
   let lang='en',rule=8,variant='super',reflectionGuide=true,match=null,music=true,drag=null,power=0,scale=1,rotated=false,offsetX=0,offsetY=0;
   const andreev=true,samePairReturn=false; // Fixed rules: POCKET / SPLIT.
   const images={},textures={},cache={};
+  const audio=new PoolAudio();
+  for(const event of ['pointerdown','keydown'])document.addEventListener(event,()=>audio.unlock(),{capture:true});
   let hoverPoint=null,hoveredNumber=null,rightImpactDrag=null;
   let renderDensity=1;
   let ballRenderer=null;
@@ -129,8 +131,10 @@
       label.style.left=(side==='left'?player.offsetLeft+player.offsetWidth+12:player.offsetLeft-48)+'px';
       $('set-'+side+'-name').textContent=name(turn);
       const number=$('set-'+side+'-number');
-      number.textContent=setScores[turn]-(turn===awardedWinner&&!incremented?1:0);
-      number.classList.toggle('score-increment',ended&&turn===awardedWinner&&incremented);
+      const winning=ended&&turn===awardedWinner;
+      number.querySelector('.set-score-old').textContent=setScores[turn]-(winning?1:0);
+      number.querySelector('.set-score-new').textContent=setScores[turn];
+      number.classList.toggle('score-increment',winning&&incremented);
     }
   }
   function sync(){
@@ -402,7 +406,7 @@
     if(b.dataset.mode==='online'){$('title-message').textContent=tr('soon');return;}start(b.dataset.mode);
   };
   for(const b of document.querySelectorAll('.music'))b.onclick=()=>{
-    music=!music;for(const other of document.querySelectorAll('.music')){other.querySelector('img').src='assets/icon/bgm-'+(music?'on':'off')+'.svg';other.setAttribute('aria-pressed',music);}
+    music=!music;audio.setEnabled(music);for(const other of document.querySelectorAll('.music')){other.querySelector('img').src='assets/icon/bgm-'+(music?'on':'off')+'.svg';other.setAttribute('aria-pressed',music);}
   };
   $('home').onclick=()=>{$('modal').hidden=false;drag=null;rightImpactDrag=null;power=0;$('cancel').focus();};
   $('cancel').onclick=()=>{$('modal').hidden=true;$('home').focus();};
@@ -501,7 +505,7 @@
     const now=Date.now();
     const elapsed=Math.max(0,(now-lastUpdate)/1000);
     lastUpdate=now;
-    if(match)match.update(elapsed,now);
+    if(match){match.update(elapsed,now);audio.flush(match.soundEvents);}
   }
   // Rendering may stop in a hidden tab. A shared clock prevents double stepping.
   setInterval(advanceSimulation,100);

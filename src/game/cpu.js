@@ -1,6 +1,7 @@
 (function(root){
   const P=PoolPhysics,R=PoolRules,r=P.T.radius;
   const tuning={angleOffset:.25,powerDifficultyScale:1400};
+  const sidePocketMinSine=Math.sin(37*Math.PI/180);
   function limitBackspin(impactY,near,power){
     const tableLength=P.T.right-P.T.left;
     const distanceFactor=Math.max(0,Math.min(1,(near-tableLength*2/3)/(tableLength/6)));
@@ -27,11 +28,10 @@
     if(s.variant==='super')pockets.push(...s.holes.filter(h=>!h.sunk).map(h=>({...h,radius:12.2})));
     const result=[];
     for(const b of targets){
-      if(balls.some(o=>o!==b&&clearance(c,b,o)<2*r))continue;
       let best=null;
       for(const p of pockets){
         const d=distance(b,p),ux=(p.x-b.x)/d,uy=(p.y-b.y)/d;
-        if(p.side&&Math.abs(uy)<Math.SQRT1_2)continue;
+        if(p.side&&Math.abs(uy)<sidePocketMinSine)continue;
         const angle=Math.acos(Math.max(-1,Math.min(1,((b.x-c.x)*ux+(b.y-c.y)*uy)/distance(c,b))));
         const courses=[];
         for(let i=-4;i<=4;i++){
@@ -40,8 +40,12 @@
           const length=distance(b,goal),vx=(goal.x-b.x)/length,vy=(goal.y-b.y)/length;
           const ghost={x:b.x-2*r*vx,y:b.y-2*r*vy};
           if(pockets.some(h=>clearance(c,ghost,h)<h.radius))continue;
-          if(ghost.x<P.T.left+r||ghost.x>P.T.right-r||ghost.y<P.T.top+r||ghost.y>P.T.bottom-r)continue;
-          if((b.x-c.x)*vx+(b.y-c.y)*vy<=0)continue;
+          if((ghost.x-c.x)*vx+(ghost.y-c.y)*vy<=0)continue;
+          // Validate the actual cue-center contact point, including pocket jaws.
+          // A blocked line to the target's center need not block a cut shot.
+          const cueAngle=Math.atan2(ghost.y-c.y,ghost.x-c.x);
+          const contact=P.trace([c,...balls],cueAngle);
+          if(contact.hit!==b||Math.hypot(contact.x-ghost.x,contact.y-ghost.y)>.01)continue;
           if(balls.some(o=>o!==b&&(clearance(c,ghost,o)<2*r||clearance(b,goal,o)<2*r)))continue;
           if(pockets.some(o=>o!==p&&clearance(b,goal,o)<o.radius))continue;
           let blocked=false;
@@ -151,5 +155,5 @@
     const impactY=best.d/Math.max(1,best.near)*best.angle<.5?.3+random()*.6:random()*2-1;
     return {position,angle,power,impactY:limitBackspin(impactY,best.near,power)};
   }
-  root.PoolCPU={plan,tuning,shotPower,limitBackspin};
+  root.PoolCPU={plan,choices,tuning,shotPower,limitBackspin};
 })(globalThis);

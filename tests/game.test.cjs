@@ -1083,3 +1083,120 @@ test('super break reaches a stable turn and undo restores electrons and empty ta
   assert.equal(match.state.holes.length,0);
   assert.ok(match.state.balls.slice(1).every(b=>b.kind==='electron'));
 });
+
+test('sound events report cue strike, real ball contact and pocket entry',()=>{
+  const m=new PoolMatch(9,'local','Sound','normal');
+  m.shoot(.7);m.launch();
+  assert.equal(m.soundEvents.cue,.7);
+  const a=P.ball(0,350,330),b=P.ball(1,350+P.T.radius*2-.1,330);
+  a.vx=400;
+  P.step([a,b],1/480,m.events);
+  assert.ok(m.soundEvents.impact>300);
+  m.soundEvents.impact=0;
+  P.step([a],1/480,m.events);
+  assert.equal(m.soundEvents.impact,0);
+  const pocket=P.pockets[0],falling=P.ball(2,pocket[0],pocket[1]);
+  P.step([falling],1/480,m.events);
+  assert.equal(m.soundEvents.pocket,1);
+  P.step([falling],1/480,m.events);
+  assert.equal(m.soundEvents.pocket,1);
+});
+
+test('superconducting fusion emits only its dedicated sound event',()=>{
+  const m=new PoolMatch(9,'local','Sound','super');
+  m.shoot(.4);m.launch();
+  const a=P.ball(1,400,330),b=P.ball(2,400+P.T.radius*2-.1,330);
+  a.kind=b.kind='electron';a.vx=300;
+  m.state.balls=[P.ball(0,250,250),a,b];
+  PoolSuper.step(m.state,1/480,m.events);
+  assert.ok(m.soundEvents.cooper>200);
+  assert.equal(m.soundEvents.impact,0);
+  assert.ok(m.state.balls.some(ball=>!ball.sunk&&ball.kind==='cooper'));
+});
+
+test('ordinary and magnetic wall reflections emit a quiet rail sound event',()=>{
+  for(const variant of ['normal','super']){
+    const m=new PoolMatch(9,'local','Sound',variant);
+    m.shoot(.5);m.launch();
+    const b=P.ball(1,350,P.T.top+P.T.radius+.1);
+    b.vy=-300;
+    if(variant==='super'){b.kind='cooper';b.ids=[1,2];}
+    m.state.balls=[b];
+    if(variant==='super')PoolSuper.step(m.state,1/480,m.events);
+    else P.step(m.state.balls,1/480,m.events);
+    assert.ok(m.soundEvents[variant==='super'?'breakWall':'rail']>200,variant+' wall impact');
+    assert.equal(m.soundEvents.impact,0);
+  }
+});
+
+test('CPU evaluates clear cut-shot contact paths even when target-center line is blocked',()=>{
+  const c=P.ball(0,300,400),b=P.ball(1,350,230),blocker=P.ball(2,330,240);
+  const s={rule:9,turn:0,groups:[null,null],break:false,variant:'normal',balls:[c,b,blocker]};
+  assert.equal(P.trace(s.balls,Math.atan2(b.y-c.y,b.x-c.x)).hit,blocker);
+  const choices=PoolCPU.choices(s,c);
+  assert.ok(choices.length);
+  for(const angle of choices[0].courses)assert.equal(P.trace(s.balls,angle).hit,b);
+});
+test('CPU accepts a contact point inside a pocket opening outside the rectangular rail inset',()=>{
+  const c=P.ball(0,620,220),b=P.ball(1,518,157);
+  const s={rule:9,turn:0,groups:[null,null],break:false,variant:'normal',balls:[c,b]};
+  const choices=PoolCPU.choices(s,c);
+  assert.ok(choices.length);
+  for(const angle of choices[0].courses){
+    const contact=P.trace(s.balls,angle);
+    assert.equal(contact.hit,b);
+    assert.ok(contact.y<P.T.top+P.T.radius);
+  }
+});
+test('audio toggle mutes active output and discards events while disabled',()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const context={fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)})};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/ui/audio.js'),'utf8'),context);
+  const audio=new context.PoolAudio(),gains=[];
+  audio.context={currentTime:1};audio.master={gain:{setValueAtTime:value=>gains.push(value)}};
+  audio.setEnabled(false);
+  const events={cue:1,impact:600,cooper:300,rail:200,pocket:1};
+  audio.flush(events);
+  assert.ok(Object.values(events).every(v=>v===0));
+  assert.equal(audio.enabled,false);assert.equal(gains[0],0);
+  audio.setEnabled(true);assert.equal(audio.enabled,true);assert.equal(gains[1],.65);
+});
+
+test('turning sound off stops voices that are already playing',()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const context={fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)}),document:{hidden:false}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/ui/audio.js'),'utf8'),context);
+  const audio=new context.PoolAudio(),source={stopped:false,stop(){this.stopped=true}};
+  audio.activeSources.add(source);
+  audio.context={currentTime:2};
+  let volume=1;
+  audio.master={gain:{setValueAtTime:v=>{volume=v}}};
+  audio.setEnabled(false);
+  assert.equal(volume,0);assert.equal(source.stopped,true);assert.equal(audio.activeSources.size,0);
+  audio.setEnabled(true);assert.equal(volume,.65);
+});
+
+
+test('magnetizing the cue and splitting at the cue emit their dedicated sounds',()=>{
+  const m=new PoolMatch(9,'local','Sound','super');m.shoot(.5);m.launch();
+  const cue=P.ball(0,350,P.T.top+P.T.radius+.1);cue.vy=-300;
+  m.state.balls=[cue];PoolSuper.step(m.state,1/480,m.events);
+  assert.equal(cue.magneticCue,true);assert.ok(m.soundEvents.breakWall>200);assert.equal(m.soundEvents.rail,0);
+  Object.assign(cue,{x:400,y:330,vx:300,vy:0,wx:0,wy:0});
+  const pair=P.ball(1,400+2*P.T.radius-.1,330);pair.kind='cooper';pair.ids=[1,2];
+  m.state.balls.push(pair);PoolSuper.step(m.state,1/480,m.events);
+  assert.ok(m.soundEvents.breakCue>200);assert.equal(m.soundEvents.impact,0);assert.equal(pair.sunk,true);
+});
+test('formation sound blends from A to C with speed and breakup pitch changes modestly',()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const context={fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)})};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/ui/audio.js'),'utf8'),context);
+  const audio=new context.PoolAudio(),calls=[];audio.play=(...args)=>calls.push(args);
+  for(const [speed,expected] of [[100,0],[560,.5],[1100,1]]){
+    calls.length=0;audio.flush({cooper:speed});
+    const a=calls.find(c=>c[0]==='cooperA')[1],c=calls.find(c=>c[0]==='cooperC')[1];
+    assert.ok(Math.abs(c/(a+c)-expected)<1e-9);
+  }
+  calls.length=0;audio.flush({breakWall:100,breakCue:1100});
+  assert.ok(calls[0][2]<1&&calls[1][2]>1);
+});

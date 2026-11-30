@@ -101,10 +101,13 @@
         b.fall={start:Date.now(),x:b.x,y:b.y,px:pocket[0],py:pocket[1],
           q:[...b.q],lip:length(b.vx,b.vy)<100&&distance>pocketRadius(pockets.indexOf(pocket))*.8};
         b.sunk=true; b.vx=b.vy=b.wx=b.wy=0;
+        if(events.sound)events.sound.pocket++;
         events.pots.push(b.id); continue;
       }
+      const incomingX=b.vx,incomingY=b.vy;
       const rail=reflectRails(b);
       if(rail) {
+        if(events.sound)events.sound.rail=Math.max(events.sound.rail||0,Math.hypot(b.vx-incomingX,b.vy-incomingY)/2);
         if(events.first!==null) events.rail=true;
         if(b.id) events.breakRails.add(b.id);
       }
@@ -121,6 +124,7 @@
       contactChanges[j*4]+=nx*overlap; contactChanges[j*4+1]+=ny*overlap;
       const approach=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;
       if(approach<=0) continue;
+      if(events.sound)events.sound.impact=Math.max(events.sound.impact,approach);
       const impulse=approach*0.98;
       contactChanges[i*4+2]-=impulse*nx; contactChanges[i*4+3]-=impulse*ny;
       contactChanges[j*4+2]+=impulse*nx; contactChanges[j*4+3]+=impulse*ny;

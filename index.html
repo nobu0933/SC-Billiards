@@ -12,6 +12,7 @@
 <script defer src="src/game/match.js"></script>
 <script defer src="src/game/cpu.js"></script>
 <script defer src="src/ui/balls-webgl.js"></script>
+<script defer src="src/ui/audio.js"></script>
 <script defer src="src/ui/game.js"></script>
 </head>
 <body>
@@ -19,7 +20,7 @@
 <section id="title-screen">
 <input id="player-name" aria-label="Player name" maxlength="10" value="Player" autocomplete="off" spellcheck="false">
 <h1>SC BILLIARDS</h1>
-<div class="title-actions"><button class="icon music" aria-label="BGM"><img src="assets/icon/bgm-on.svg" alt=""></button><div class="segments"><button id="english" aria-pressed="true">English</button><button id="japanese" aria-pressed="false">日本語</button></div></div>
+<div class="title-actions"><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><div class="segments"><button id="english" aria-pressed="true">English</button><button id="japanese" aria-pressed="false">日本語</button></div></div>
 <canvas id="diagram" width="360" height="180" aria-label="Rack preview"></canvas>
 <div class="segments rule-select"><button data-rule="8" aria-pressed="true">8–Ball</button><button data-rule="9" aria-pressed="false">9–Ball</button></div>
 <div class="segments variant-select"><button data-variant="normal" aria-pressed="false">NORMAL</button><button data-variant="super" aria-pressed="true">SUPER</button></div>
@@ -34,12 +35,12 @@
   <p id="set-heading"></p>
   <div id="set-scoreboard">
     <span id="set-left-name" class="set-name"></span><span></span><span id="set-right-name" class="set-name"></span>
-    <span id="set-left-number" class="set-number"></span><span class="set-divider">–</span><span id="set-right-number" class="set-number"></span>
+    <span id="set-left-number" class="set-number"><span class="set-score-old"></span><span class="set-score-new"></span></span><span class="set-divider">–</span><span id="set-right-number" class="set-number"><span class="set-score-old"></span><span class="set-score-new"></span></span>
   </div>
 </div>
 <span id="mode-label"></span>
 <div id="break-alert" role="alert" hidden></div>
-<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button id="replay" class="icon" aria-label="Replay" disabled><img src="assets/icon/replay.svg" alt=""></button><button id="reflection-guide" class="icon" aria-label="Hide reflection guides" aria-pressed="true"><img src="assets/icon/reflection-guide.svg" alt=""></button><button class="icon music" aria-label="BGM"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
+<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button id="replay" class="icon" aria-label="Replay" disabled><img src="assets/icon/replay.svg" alt=""></button><button id="reflection-guide" class="icon" aria-label="Hide reflection guides" aria-pressed="true"><img src="assets/icon/reflection-guide.svg" alt=""></button><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
 <button id="impact" aria-label="Cue ball strike point"><span id="impact-dot"></span></button>
 <button id="power" aria-label="Drag down to shoot"><canvas id="power-art" width="44" height="426"></canvas></button><span id="power-label">POWER</span>
 <div id="left-player" class="player"><span class="name"></span><span class="clock"></span></div>

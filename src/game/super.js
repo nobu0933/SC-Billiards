@@ -38,6 +38,7 @@
     b.wz=source.wz*(reverseSpin?-1:1);b.q=[...source.q];return b;
   }
   function sinkWithEffect(b,h,e,stationary=false){
+    if(!stationary&&e.sound)e.sound.pocket++;
     const x=b.x,y=b.y;
     b.fall={start:Date.now(),x,y,px:stationary?x:h.x,py:stationary?y:h.y,
       q:[...b.q],lip:!stationary&&speed(b)<100&&Math.hypot(x-h.x,y-h.y)>(h.radius??12.2)*.8,
@@ -150,7 +151,8 @@
       if(b.uid===undefined)b.uid=(s.nextBallUid=(s.nextBallUid||0)+1);
       const oldX=b.x,oldY=b.y;
       settle(b,dt);b.x+=b.vx*dt;b.y+=b.vy*dt;P.orient(b,dt);
-      let rail;
+      const incomingX=b.vx,incomingY=b.vy;
+      let rail,magnetized=false;
       if(b.kind==='cooper'){
         const incoming={vx:b.vx,vy:b.vy};
         const field=reflectMagneticWall(b);
@@ -162,17 +164,24 @@
       }else{
         if(b.id===0&&!b.magneticCue){
           const field=cueFieldContact(oldX,oldY,b);
-          if(field){b.magneticCue=true;s.fieldFlashes.push({...field,start:Date.now()});}
+          if(field){b.magneticCue=true;magnetized=true;s.fieldFlashes.push({...field,start:Date.now()});
+            if(e.sound)e.sound.breakWall=Math.max(e.sound.breakWall||0,Math.abs(field.side==='left'||field.side==='right'?incomingX:incomingY));}
         }
         rail=P.reflectRails(b);
       }
+      if(rail&&e.sound&&b.kind!=='cooper'&&!magnetized)e.sound.rail=Math.max(e.sound.rail||0,Math.hypot(b.vx-incomingX,b.vy-incomingY)/2);
       if(rail&&b.kind!=='hole'){
         if(e.first!==null)e.rail=true;
         if(b.id)for(const id of numbers(b))e.breakRails.add(id);
       }
     }
-    for(const {b,field,incoming,reflected} of splits)
+    for(const {b,field,incoming,reflected} of splits){
       split(s,b,field,reflected,{vx:-incoming.vx,vy:-incoming.vy});
+      if(e.sound){
+        const key=b.sunk||b.kind!=='cooper'?'breakWall':'rail';
+        e.sound[key]=Math.max(e.sound[key]||0,Math.hypot(reflected.vx-incoming.vx,reflected.vy-incoming.vy)/2);
+      }
+    }
     const pockets=moveHoles(s,dt);
     for(const h of pockets){
       if(h.sunk)continue;
@@ -255,6 +264,7 @@
       }
       else{
         const impulse=approach*.98;
+        if(e.sound)e.sound.impact=Math.max(e.sound.impact,approach);
         changes[i][2]-=impulse*nx;changes[i][3]-=impulse*ny;
         changes[j][2]+=impulse*nx;changes[j][3]+=impulse*ny;
       }
@@ -271,6 +281,7 @@
         const pair=t.pair,reflected={vx:pair.vx,vy:pair.vy};
         split(s,pair,{inward:t.inward,magneticCue:t.magneticCue},reflected,
           {vx:-t.incoming.vx,vy:-t.incoming.vy});
+        if(e.sound){const key=pair.sunk||pair.kind!=='cooper'?'breakCue':'impact';e.sound[key]=Math.max(e.sound[key]||0,approach);}
         t.magneticCue.magneticCue=false;
       }else if(a.kind==='electron'&&b.kind==='electron'){
         const aSpeed2=avx*avx+avy*avy,bSpeed2=bvx*bvx+bvy*bvy;
@@ -282,6 +293,7 @@
         const joined=electron(source,Math.min(a.id,b.id),(a.x+b.x)/2,(a.y+b.y)/2,vx,vy);
         if(firstHitFusion)delete s.breakFirstHitUid;
         joined.kind='cooper';joined.ids=[a.id,b.id];stop(a);stop(b);balls.push(joined);
+        if(e.sound)e.sound.cooper=Math.max(e.sound.cooper||0,approach);
         if(s.break)joined.cooperRepelUntil=s.superTime+.08;
       }else{
         const source=a.kind==='electron'?a:b;
@@ -299,6 +311,7 @@
           }else newHole(s,source.x-dx*24,source.y-dy*24,-ex*.5,-ey*.5);
         }
         source.kind='cooper';source.ids=[source.id,source.id];
+        if(e.sound)e.sound.cooper=Math.max(e.sound.cooper||0,approach);
         if(s.break)source.cooperRepelUntil=s.superTime+.08;
       }
     }

@@ -1,0 +1,26 @@
+# Temporary analysis files, extracted recordings and local audio tools
+/.tmp/
+
+# Design previews and their generator (not loaded by the game)
+/zz_preview/
+/scripts/magnetic-ball-concepts.py
+
+# Sound authoring inputs and generators
+/assets/audio/source/
+/tools/generate_sfx.py
+/tools/generate_cooper_previews.py
+/tools/generate_breakup_previews.py
+
+# Retired effect
+/assets/audio/cooper.wav
+
+# Auditions: retain the four effects currently loaded by src/ui/audio.js
+/assets/audio/previews/cooper/*
+!/assets/audio/previews/cooper/A-formation.wav
+!/assets/audio/previews/cooper/C-formation.wav
+!/assets/audio/previews/cooper/C-breakup-wall.wav
+!/assets/audio/previews/cooper/C-breakup-cue.wav
+
+# Python-generated cache files
+__pycache__/
+*.py[cod]

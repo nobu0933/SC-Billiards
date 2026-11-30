@@ -20,6 +20,7 @@
         }
       }
       this.initialState=clone(this.state);
+      this.soundEvents={cue:0,impact:0,cooper:0,pocket:0,rail:0,breakWall:0,breakCue:0};
       this.history=[];this.pocketEffects=[];this.phase='placing';this.angle=0;this.power=0;this.impact={x:0,y:0};this.message='place';this.deadline=Date.now()+60000;
       this.aimOffset=randomAimOffset();this.aim();this.accumulator=0;this.shotSeconds=60;
     }
@@ -127,6 +128,8 @@
       this.cpuPlan=null;this.cpuPower=0;
       const power=this.pendingPower;
       this.events={first:null,rail:false,breakRails:new Set(),pots:[],falls:[]};
+      this.events.sound=this.soundEvents;
+      this.soundEvents.cue=Math.max(.01,power);
       const b=this.state.balls[0],speed=80+Math.max(0,Math.min(1,power))*1520;
       b.vx=Math.cos(this.angle)*speed;b.vy=Math.sin(this.angle)*speed;
       const spin=-this.pendingImpactY*1.5*speed/P.T.radius;
