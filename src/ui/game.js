@@ -3,6 +3,8 @@
   const $=id=>document.getElementById(id),P=PoolPhysics,R=PoolRules;
   const ctx=$('table').getContext('2d'),pc=$('power-art').getContext('2d');
   let lang='en',rule=8,variant='super',reflectionGuide=true,match=null,music=true,drag=null,power=0,scale=1,rotated=false,offsetX=0,offsetY=0;
+  let online=null,modalAction='home',onlineStatus='';
+  const inputBlocked=()=>!!online&&!online.canControl();
   const andreev=true,samePairReturn=false; // Fixed rules: POCKET / SPLIT.
   const images={},textures={},cache={};
   const audio=new PoolAudio();
@@ -92,12 +94,12 @@
     const rows=rule===8?[1,2,3,4,5]:[1,2,3,2,1];
     rows.forEach((n,i)=>{for(let j=0;j<n;j++){c.beginPath();c.arc(238+i*12,92+(j-(n-1)/2)*14,6.9,0,Math.PI*2);c.fill();}});
   }
-  function name(turn){return turn===0?(match.state.name||'Player'):match.state.mode==='cpu'?'CPU':'Player 2';}
-  function start(mode,breaker=0,keepScores=false){
+  function name(turn,raw=false){if(online?.meta)return !raw&&turn===online.seat?'You':turn===0?online.meta.hostName:online.meta.guestName;return turn===0?(match.state.name||'Player'):match.state.mode==='cpu'?'CPU':'Player 2';}
+  function start(mode,breaker=0,keepScores=false,networkMatch=null){
     if(!keepScores)setScores=[0,0];
     awardedWinner=null;resultStarted=0;
-    match=new PoolMatch(rule,mode,$('player-name').value||'Player',variant,andreev,samePairReturn);
-    match.state.turn=breaker;match.breaker=breaker;match.aim();
+    match=networkMatch||new PoolMatch(rule,mode,$('player-name').value||'Player',variant,andreev,samePairReturn);
+    if(!networkMatch){match.state.turn=breaker;match.breaker=breaker;match.aim();}
     $('title-screen').hidden=true;$('game-screen').hidden=false;
     $('mode-label').textContent=mode==='cpu'?'VS CPU':mode.toUpperCase();$('balls').replaceChildren();
     for(let id=1;id<=(rule===8?15:9);id++){
@@ -123,7 +125,7 @@
       name(live.winner)+(lang==='ja'?'がセットを獲得！':' wins the set!');
     if(ended&&$('set-heading').textContent!==heading)$('set-heading').textContent=heading;
     const incremented=performance.now()-resultStarted>=750;
-    for(const [side,turn] of [['left',1],['right',0]]){
+    for(const [side,turn] of [['left',online?1-online.seat:1],['right',online?online.seat:0]]){
       const label=$(side+'-set-score'),player=$(side+'-player');
       label.hidden=live.mode==='practice';
       label.textContent=setScores[turn];
@@ -139,16 +141,22 @@
   }
   function sync(){
     $('english').setAttribute('aria-pressed',lang==='en');$('japanese').setAttribute('aria-pressed',lang==='ja');
-    $('question').textContent=tr('home');$('cancel').textContent=tr('cancel');$('confirm').textContent=tr('yes');$('again').textContent=tr('again');$('power-label').textContent=tr('power');
+    $('question').textContent=modalAction==='home'?tr('home'):(lang==='ja'?(modalAction==='surrender'?'このセットを降参しますか？':'対戦から退出しますか？ セット途中なら敗北になります。'):(modalAction==='surrender'?'Surrender this set?':'Leave the match? An unfinished set counts as a loss.'));$('cancel').textContent=tr('cancel');$('confirm').textContent=modalAction==='home'?tr('yes'):(lang==='ja'?'はい':'Confirm');$('again').textContent=tr('again');$('power-label').textContent=tr('power');
     if(!match)return;
-    const s=match.state,live=match.replay?.liveState||s;
+    $('undo').hidden=$('home').hidden=!!online;
+    $('surrender').hidden=$('leave-online').hidden=!online;
+    $('surrender').textContent=lang==='ja'?'降参':'Surrender';
+    $('leave-online').textContent=lang==='ja'?'退出':'Leave';
+    $('surrender').disabled=!!online&&(online.peerLeft||online.live?.phase==='ended');
+    const s=match.state,live=online?.live?.state||match.replay?.liveState||s;
     $('again').textContent=live.mode==='practice'?tr('again'):(lang==='ja'?'次のセットへ':'Next set');
     $('again').classList.toggle('next-set',live.mode!=='practice');
-    for(const [id,turn] of [['left-player',1],['right-player',0]]){
+    for(const [id,turn] of [['left-player',online?1-online.seat:1],['right-player',online?online.seat:0]]){
       $(id).hidden=live.mode==='practice'&&turn===1;
       $(id).classList.toggle('active',live.turn===turn);
-      $(id).querySelector('.name').textContent=name(turn);
-      const seconds=live.turn===turn?match.remaining():60;
+      $(id).querySelector('.name').textContent=name(turn,true);
+      $(id).querySelector('.you-tag').hidden=!online||turn!==online.seat;
+      const seconds=live.turn===turn?(online?online.live.remaining(online.now()):match.remaining()):60;
       $(id).classList.toggle('time-warning',live.mode!=='practice'&&live.winner===null&&live.turn===turn&&seconds<10);
       $(id).querySelector('.clock').textContent=live.mode==='practice'?'':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
     }
@@ -159,15 +167,16 @@
     $('low-owner').textContent=s.groups.includes('low')?name(s.groups.indexOf('low'))+' ▸':'';
     $('high-owner').textContent=s.mode!=='practice'&&s.groups.includes('high')?'◂ '+name(s.groups.indexOf('high')):'';
     if(s.mode==='practice'&&s.groups[0]==='high'){$('low-owner').textContent='';$('high-owner').textContent='◂ '+name(0);}
-    $('message').textContent=rendererError || (match.replay?tr('replay'):match.phase==='ended'?(s.mode==='practice'?(s.winner===0?tr('clear'):tr('lose')):name(s.winner)+' '+tr('win')):tr(match.message));
-    $('again').hidden=match.phase!=='ended';
+    $('message').textContent=onlineStatus||rendererError || (match.replay?tr('replay'):match.phase==='ended'?(s.mode==='practice'?(s.winner===0?tr('clear'):tr('lose')):name(s.winner)+' '+tr('win')):tr(match.message));
+    $('again').hidden=match.phase!=='ended'||!!online?.peerLeft;
+    $('again').disabled=!!online?.nextWaiting;
     $('message').hidden=match.phase==='ended';
     $('undo').disabled=!match.canUndo();
     $('replay').disabled=!match.replay&&!match.canReplay();
     $('replay').querySelector('img').src='assets/icon/'+(match.replay&&!match.replay.paused?'pause':'replay')+'.svg';
     $('replay').setAttribute('aria-label',match.replay&&!match.replay.paused?'Pause replay':match.replay?'Resume replay':'Replay');
-    $('power').disabled=match.isCPU()||!!match.replay||match.phase==='break-alert'||match.phase==='moving'||match.phase==='ended';
-    $('impact').disabled=match.isCPU()||!!match.replay||['break-alert','striking','moving','ended'].includes(match.phase);
+    $('power').disabled=match.isCPU()||inputBlocked()||!!match.replay||match.phase==='break-alert'||match.phase==='moving'||match.phase==='ended';
+    $('impact').disabled=match.isCPU()||inputBlocked()||!!match.replay||['break-alert','striking','moving','ended'].includes(match.phase);
   }
   const light = {x:540, y:200, height:600};
   function shadowPoint(x,y,height){
@@ -252,6 +261,11 @@
     [[P.T.left,P.T.top],[P.T.right,P.T.bottom]],9);
   function draw(){
     if(!match)return;
+    $('undo').hidden=$('home').hidden=!!online;
+    $('surrender').hidden=$('leave-online').hidden=!online;
+    $('surrender').textContent=lang==='ja'?'降参':'Surrender';
+    $('leave-online').textContent=lang==='ja'?'退出':'Leave';
+    $('surrender').disabled=!!online&&(online.peerLeft||online.live?.phase==='ended');
     const s=match.state,c=s.balls[0];
     ctx.clearRect(0,0,1080,720);
     front.clearRect(0,0,1080,720);
@@ -392,6 +406,27 @@
     $('impact-dot').style.left=22+match.impact.x*15+'px';
     $('impact-dot').style.top=22+match.impact.y*15+'px';
   }
+  function onlineError(error){
+    const code=String(error?.code||error?.message||'');
+    const message=code.toLowerCase().includes('permission')
+      ?(lang==='ja'?'Firebaseのアクセスルールを公開してください。':'Publish the Firebase access rules first.')
+      :code==='phrase'?(lang==='ja'?'合言葉は4〜64文字で入力してください。':'Use a passphrase of 4–64 characters.')
+      :(lang==='ja'?'オンライン接続に失敗しました。通信環境とFirebase設定を確認してください。':'Connection failed. Check your network and Firebase settings.');
+    $('online-status').textContent=message;if(online?.live)onlineStatus=message;
+  }
+  $('online-form').onsubmit=async e=>{
+    e.preventDefault();if(online)return;
+    $('online-join').disabled=true;
+    const session=new PoolOnline({error:onlineError,
+      status:value=>{const msg=value==='waiting'?(lang==='ja'?'対戦相手を待っています…':'Waiting for an opponent…'):(lang==='ja'?'相手が退出または切断しました。退出ボタンで戻れます。':'Opponent left or disconnected. Use Leave to return.');$('online-status').textContent=msg;if(value!=='waiting')onlineStatus=msg;},
+      start:(m,meta,seat,scores)=>{rule=meta.rule;variant=meta.variant;setScores=[...scores];onlineStatus='';session.nextWaiting=false;$('online-lobby').hidden=true;start('online',m.state.turn,true,m);}
+    });online=session;
+    const phrase=$('passphrase').value;$('passphrase').value='';
+    try{await session.connect(phrase,{rule,variant,name:$('player-name').value});}
+    catch(error){onlineError(error);await session.leave();if(online===session)online=null;$('online-join').disabled=false;}
+  };
+  $('online-cancel').onclick=async()=>{if(online){await online.leave();online=null;}$('online-lobby').hidden=true;$('online-join').disabled=false;};
+  for(const [id,action] of [['surrender','surrender'],['leave-online','leave']])$(id).onclick=()=>{modalAction=action;$('modal').hidden=false;drag=null;rightImpactDrag=null;power=0;sync();$('cancel').focus();};
   $('player-name').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^a-z0-9]/gi,'').slice(0,10);});
   $('english').onclick=()=>{lang='en';document.documentElement.lang=lang;sync();};
   $('japanese').onclick=()=>{lang='ja';document.documentElement.lang=lang;sync();};
@@ -403,26 +438,26 @@
     for(const other of document.querySelectorAll('[data-variant]'))other.setAttribute('aria-pressed',other===b);
   };
   for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
-    if(b.dataset.mode==='online'){$('title-message').textContent=tr('soon');return;}start(b.dataset.mode);
+    if(b.dataset.mode==='online'){$('online-lobby').hidden=false;$('online-join').disabled=false;$('online-status').textContent=lang==='ja'?'同じ合言葉の相手と対戦します。匿名ID・表示名・対戦データをFirebaseに送信します。':'Match by passphrase. Firebase receives an anonymous ID, display name and game data.';$('passphrase').focus();return;}start(b.dataset.mode);
   };
   for(const b of document.querySelectorAll('.music'))b.onclick=()=>{
     music=!music;audio.setEnabled(music);for(const other of document.querySelectorAll('.music')){other.querySelector('img').src='assets/icon/bgm-'+(music?'on':'off')+'.svg';other.setAttribute('aria-pressed',music);}
   };
-  $('home').onclick=()=>{$('modal').hidden=false;drag=null;rightImpactDrag=null;power=0;$('cancel').focus();};
+  $('home').onclick=()=>{modalAction='home';sync();$('modal').hidden=false;drag=null;rightImpactDrag=null;power=0;$('cancel').focus();};
   $('cancel').onclick=()=>{$('modal').hidden=true;$('home').focus();};
   $('modal').onclick=e=>{if(e.target===$('modal'))$('cancel').click();};
-  $('confirm').onclick=()=>{match=null;$('modal').hidden=true;$('game-screen').hidden=true;$('title-screen').hidden=false;};
+  $('confirm').onclick=async()=>{if(online){$('modal').hidden=true;if(modalAction==='surrender'){online.send({type:'surrender'});return;}await online.leave();online=null;onlineStatus='';}match=null;$('modal').hidden=true;$('game-screen').hidden=true;$('title-screen').hidden=false;};
   $('undo').onclick=()=>{match.undo();drag=null;hoverPoint=null;power=0;sync();};
-  $('replay').onclick=()=>{match.toggleReplay();drag=null;rightImpactDrag=null;power=0;sync();};
+  $('replay').onclick=()=>{if(online){online.toggleReplay();match=online.replay||online.live;}else match.toggleReplay();drag=null;rightImpactDrag=null;power=0;sync();};
   $('reflection-guide').onclick=()=>{
     reflectionGuide=!reflectionGuide;
     $('reflection-guide').setAttribute('aria-pressed',reflectionGuide);
     $('reflection-guide').setAttribute('aria-label',reflectionGuide?'Hide reflection guides':'Show reflection guides');
   };
-  $('again').onclick=()=>start(match.state.mode,match.state.mode==='practice'?0:1-match.breaker,true);
+  $('again').onclick=()=>{if(online){online.nextWaiting=true;online.send({type:'next'});sync();}else start(match.state.mode,match.state.mode==='practice'?0:1-match.breaker,true);};
   $('table').onpointerdown=e=>{
     if(e.button!==0)return;
-    if(!match||match.isCPU()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
+    if(!match||match.isCPU()||inputBlocked()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
     const p=point(e),c=match.state.balls[0];
     const canPlace=match.canPlace();
     drag={kind:canPlace&&Math.hypot(p.x-c.x,p.y-c.y)<25?'place':'aim',id:e.pointerId};
@@ -447,14 +482,14 @@
   $('table').onpointercancel=()=>{drag=null;};
   $('power').onpointerdown=e=>{
     if(e.button!==0)return;
-    if(!match||match.isCPU()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
+    if(!match||match.isCPU()||inputBlocked()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
     drag={kind:'power',id:e.pointerId,start:point(e).y};power=match.state.breakTimeLimit!==undefined&&match.state.break?1:0;$('power').setPointerCapture(e.pointerId);
   };
   $('power').onpointermove=e=>{if(drag?.kind==='power'&&drag.id===e.pointerId)power=match.state.break&&match.state.breakTimeLimit!==undefined?1:Math.max(0,Math.min(1,(point(e).y-drag.start)/270));};
   $('power').onpointerup=e=>{
     if(drag?.kind!=='power'||drag.id!==e.pointerId)return;
     const strength=power;drag=null;power=0;
-    if(strength>.005){match.shoot(strength);sync();}
+    if(strength>.005){if(online)online.shoot(strength);else match.shoot(strength);sync();}
   };
   $('power').onpointercancel=()=>{drag=null;power=0;};
   function impactMove(e){
@@ -464,7 +499,7 @@
   }
   $('impact').onpointerdown=e=>{
     if(e.button!==0)return;
-    if(!match||match.isCPU()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
+    if(!match||match.isCPU()||inputBlocked()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
     drag={kind:'impact',id:e.pointerId};$('impact').setPointerCapture(e.pointerId);impactMove(e);
   };
   $('impact').onpointermove=impactMove;
@@ -474,7 +509,7 @@
     if(match&&!$('game-screen').hidden)e.preventDefault();
   });
   document.addEventListener('pointerdown',e=>{
-    if(e.button!==2||!match||match.isCPU()||match.replay||$('game-screen').hidden||!$('modal').hidden||
+    if(e.button!==2||!match||match.isCPU()||inputBlocked()||match.replay||$('game-screen').hidden||!$('modal').hidden||
       ['break-alert','striking','moving','ended'].includes(match.phase))return;
     const start=point(e);
     rightImpactDrag={id:e.pointerId,start,impact:{...match.impact}};
@@ -494,18 +529,18 @@
   },true);
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){if(!$('modal').hidden)$('cancel').click();drag=null;rightImpactDrag=null;power=0;}
-    if(e.target.tagName==='INPUT'||!match||match.isCPU()||!$('modal').hidden)return;
+    if(e.target.tagName==='INPUT'||!match||match.isCPU()||inputBlocked()||!$('modal').hidden)return;
     if(match.replay||match.phase==='break-alert'||match.phase==='moving'||match.phase==='ended')return;
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();match.angle+=(e.key==='ArrowLeft'?-1:1)*.015;}
     if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();power=Math.max(0,Math.min(1,power+(e.key==='ArrowDown'?.05:-.05)));}
-    if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();match.shoot(power||.35);power=0;sync();}
+    if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(online)online.shoot(power||.35);else match.shoot(power||.35);power=0;sync();}
   });
   let lastUpdate=Date.now(),lastUI=0;
   function advanceSimulation(){
     const now=Date.now();
     const elapsed=Math.max(0,(now-lastUpdate)/1000);
     lastUpdate=now;
-    if(match){match.update(elapsed,now);audio.flush(match.soundEvents);}
+    if(online?.live){online.tick(elapsed);match=online.replay||online.live;audio.flush(match.soundEvents);}else if(match){match.update(elapsed,now);audio.flush(match.soundEvents);}
   }
   // Rendering may stop in a hidden tab. A shared clock prevents double stepping.
   setInterval(advanceSimulation,100);

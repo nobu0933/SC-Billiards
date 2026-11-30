@@ -5,6 +5,13 @@
 /zz_preview/
 /scripts/magnetic-ball-concepts.py
 
+# Design references and unselected glow studies (the game loads cooper-glow-c.svg)
+/assets/items/アートボード*.png
+/assets/items/cooper-glow-a.svg
+/assets/items/cooper-glow-b.svg
+/assets/items/cooper-glow-d.svg
+/assets/items/cooper-glow-options.svg
+
 # Sound authoring inputs and generators
 /assets/audio/source/
 /tools/generate_sfx.py
@@ -24,3 +31,6 @@
 # Python-generated cache files
 __pycache__/
 *.py[cod]
+/firebase-debug.log*
+/database-debug.log*
+/ui-debug.log*

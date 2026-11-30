@@ -1,0 +1,117 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lobbies": {
+      "$hash": {
+        ".read": "auth != null && $hash.matches(/^[0-9a-f]{64}$/)",
+        ".write": "auth != null && ((!newData.exists() && data.child('owner').val() === auth.uid) || (newData.child('owner').val() === auth.uid && root.child('rooms').child(newData.child('room').val()).child('meta/host').val() === auth.uid && (!data.exists() || data.child('owner').val() === auth.uid || data.child('expires').val() < now)))",
+        ".validate": "$hash.matches(/^[0-9a-f]{64}$/) && newData.hasChildren(['owner','room','expires'])",
+        "owner": {
+          ".validate": "newData.isString() && newData.val().length <= 128"
+        },
+        "room": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)"
+        },
+        "expires": {
+          ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 30000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "rooms": {
+      "$room": {
+        ".read": "auth != null && (data.child('meta/host').val() === auth.uid || data.child('meta/guest').val() === auth.uid)",
+        ".write": "auth != null && !newData.exists() && (data.child('meta/host').val() === auth.uid || (data.child('meta/guest').val() === auth.uid && data.child('presence').child(data.child('meta/host').val()).child('left').val() === true && data.child('presence').child(auth.uid).child('left').val() === true))",
+        "meta": {
+          ".read": "auth != null && (!data.exists() || data.child('host').val() === auth.uid || data.child('guest').val() === auth.uid || (data.child('guest').val() === '' && data.child('expires').val() > now))",
+          ".write": "auth != null && ((!data.exists() && newData.child('host').val() === auth.uid && newData.child('guest').val() === '') || (data.exists() && newData.child('host').val() === data.child('host').val() && newData.child('hostName').val() === data.child('hostName').val() && newData.child('rule').val() === data.child('rule').val() && newData.child('variant').val() === data.child('variant').val() && ((data.child('host').val() === auth.uid && newData.child('guest').val() === data.child('guest').val() && newData.child('guestName').val() === data.child('guestName').val()) || (data.child('guest').val() === '' && data.child('expires').val() > now && auth.uid !== data.child('host').val() && newData.child('guest').val() === auth.uid && newData.child('expires').val() === data.child('expires').val()))))",
+          ".validate": "newData.hasChildren(['host','guest','hostName','guestName','rule','variant','expires'])",
+          "host": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "guest": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "hostName": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9]{1,10}$/)"
+          },
+          "guestName": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9]{0,10}$/)"
+          },
+          "rule": {
+            ".validate": "newData.val() === 8 || newData.val() === 9"
+          },
+          "variant": {
+            ".validate": "newData.val() === 'normal' || newData.val() === 'super'"
+          },
+          "expires": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "frame": {
+          ".write": "auth != null && data.parent().child('meta/host').val() === auth.uid",
+          ".validate": "newData.hasChildren(['v','round','scores','body','shot','closed'])",
+          "v": {
+            ".validate": "newData.isNumber() && newData.val() > 0"
+          },
+          "round": {
+            ".validate": "newData.isNumber() && newData.val() > 0"
+          },
+          "scores": {
+            "0": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "1": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "body": {
+            ".validate": "newData.isString() && newData.val().length <= 180000"
+          },
+          "shot": {
+            ".validate": "newData.isString() && newData.val().length <= 180000"
+          },
+          "closed": {
+            ".validate": "newData.isBoolean()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "requests": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('meta/guest').val() === auth.uid",
+            ".validate": "newData.isString() && newData.val().length <= 1000"
+          }
+        },
+        "presence": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('rooms').child($room).child('meta/host').val() === auth.uid || root.child('rooms').child($room).child('meta/guest').val() === auth.uid)",
+            ".validate": "newData.hasChildren(['time'])",
+            "time": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 1000"
+            },
+            "left": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

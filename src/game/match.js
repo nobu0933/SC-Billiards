@@ -32,10 +32,11 @@
       const target=visible||candidates[0];
       this.angle=target?Math.atan2(target.y-c.y,target.x-c.x)+this.aimOffset:0;
     }
-    remaining(now=Date.now()){return this.replay?this.replay.livePhase==='ended'?this.shotSeconds:Math.max(0,Math.ceil((this.replay.frozenRemaining??(this.deadline-now))/1000)):['break-alert','striking','moving','ended'].includes(this.phase)?this.shotSeconds:Math.max(0,Math.ceil((this.deadline-now)/1000));}
-    canReplay(){return !!this.history.length&&!['break-alert','striking','moving'].includes(this.phase);}
+    remaining(now=Date.now()){return this.replay?this.replay.livePhase==='ended'?this.shotSeconds:Math.max(0,Math.ceil((this.replay.frozenRemaining??(this.deadline-now))/1000)):['break-alert','striking','moving','online-wait','ended'].includes(this.phase)?this.shotSeconds:Math.max(0,Math.ceil((this.deadline-now)/1000));}
+    canReplay(){return !!this.history.length&&!['break-alert','striking','moving','online-wait'].includes(this.phase);}
     isCPU(){return this.state.mode==='cpu'&&this.state.turn===1&&this.state.winner===null;}
     canUndo(){
+      if(this.state.mode==='online')return false;
       return this.state.mode==='cpu'
         ?this.history.some(shot=>shot.state.turn===0)
         :this.history.length>0;
@@ -106,7 +107,7 @@
       }
     }
     canPlace(){
-      return !this.replay&&!['break-alert','striking','moving','ended'].includes(this.phase)
+      return !this.replay&&!['break-alert','striking','moving','online-wait','ended'].includes(this.phase)
         && (this.state.ballInHand || this.state.mode==='practice');
     }
     place(x,y){
@@ -116,7 +117,7 @@
       Object.assign(this.state.balls[0],{x,y,sunk:false});this.aim();return true;
     }
     shoot(power,now=Date.now()){
-      if(this.replay||['break-alert','striking','moving','ended'].includes(this.phase))return;
+      if(this.replay||['break-alert','striking','moving','online-wait','ended'].includes(this.phase))return;
       if(this.state.break&&this.state.breakTimeLimit!==undefined)power=1;
       this.shotSeconds=this.remaining(now);
       this.history.push({state:clone(this.state),phase:this.phase,angle:this.angle,power,impactY:this.impact.y});this.before=clone(this.state);
@@ -194,13 +195,14 @@
     update(dt,now=Date.now()){
       if(!Number.isFinite(dt)||dt<0)return;
       if(this.replay){this.advanceReplay(dt,now);return;}
+      if(this.onlinePassive&&this.phase==='break-alert')return;
       if(this.phase==='break-alert'){
         if(now<this.breakAlertUntil)return;
         const resumeAt=this.breakAlertUntil;
         this.restartBreak(resumeAt);
         dt=Math.max(0,(now-resumeAt)/1000);
       }
-      if(this.isCPU()&&!['break-alert','striking','moving','ended'].includes(this.phase)&&now<this.deadline){
+      if(this.isCPU()&&!['break-alert','striking','moving','online-wait','ended'].includes(this.phase)&&now<this.deadline){
         if(!this.cpuPlan){
           this.cpuPlan=PoolCPU.plan(this.state);this.cpuElapsed=0;
           if(this.cpuPlan.position)this.place(this.cpuPlan.position.x,this.cpuPlan.position.y);
@@ -212,7 +214,8 @@
         const plan=this.cpuPlan;this.cpuPlan=null;this.cpuPower=0;
         this.shoot(plan.power,now);dt=Math.max(0,this.cpuElapsed-1.5);
       }
-      if(!['break-alert','striking','moving','ended'].includes(this.phase)){
+      if(this.onlinePassive&&!['striking','moving'].includes(this.phase))return;
+      if(!['break-alert','striking','moving','online-wait','ended'].includes(this.phase)){
         if(this.state.mode==='practice'||now<this.deadline)return;
         const overdue=(now-this.deadline)/1000;
         if(this.phase==='placing')this.aim();
@@ -243,6 +246,7 @@
           for(const b of this.state.balls)b.vx=b.vy=b.wx=b.wy=0;
           const remaining=this.accumulator;
           this.accumulator=0;
+          if(this.onlinePassive){this.phase='online-wait';return;}
           this.finish(now-remaining*1000);
           // Apply elapsed time to the following turn as well.
           if(remaining>0)this.update(remaining,now);
@@ -271,3 +275,4 @@
   }
   root.PoolMatch=Match;
 })(globalThis);
+

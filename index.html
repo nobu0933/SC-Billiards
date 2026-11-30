@@ -13,6 +13,8 @@
 <script defer src="src/game/cpu.js"></script>
 <script defer src="src/ui/balls-webgl.js"></script>
 <script defer src="src/ui/audio.js"></script>
+<script defer src="src/online/config.js"></script>
+<script defer src="src/online/online.js"></script>
 <script defer src="src/ui/game.js"></script>
 </head>
 <body>
@@ -40,17 +42,18 @@
 </div>
 <span id="mode-label"></span>
 <div id="break-alert" role="alert" hidden></div>
-<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button id="replay" class="icon" aria-label="Replay" disabled><img src="assets/icon/replay.svg" alt=""></button><button id="reflection-guide" class="icon" aria-label="Hide reflection guides" aria-pressed="true"><img src="assets/icon/reflection-guide.svg" alt=""></button><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
+<div class="game-actions"><button id="undo" class="icon" aria-label="Undo"><img src="assets/icon/undo-btn.svg" alt=""></button><button id="replay" class="icon" aria-label="Replay" disabled><img src="assets/icon/replay.svg" alt=""></button><button id="reflection-guide" class="icon" aria-label="Hide reflection guides" aria-pressed="true"><img src="assets/icon/reflection-guide.svg" alt=""></button><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><button id="surrender" class="online-action" hidden>降参</button><button id="leave-online" class="online-action" hidden>退出</button><button id="home" class="icon" aria-label="Home"><img src="assets/icon/home.svg" alt=""></button></div>
 <button id="impact" aria-label="Cue ball strike point"><span id="impact-dot"></span></button>
 <button id="power" aria-label="Drag down to shoot"><canvas id="power-art" width="44" height="426"></canvas></button><span id="power-label">POWER</span>
-<div id="left-player" class="player"><span class="name"></span><span class="clock"></span></div>
-<div id="right-player" class="player"><span class="name"></span><span class="clock"></span></div>
+<div id="left-player" class="player"><span class="name"></span><span class="clock"></span><small class="you-tag" hidden>You</small></div>
+<div id="right-player" class="player"><span class="name"></span><span class="clock"></span><small class="you-tag" hidden>You</small></div>
 <span id="left-set-score" class="live-set-score"></span>
 <span id="right-set-score" class="live-set-score"></span>
 <div id="remaining"><span id="low-owner"></span><div id="balls"></div><span id="high-owner"></span></div>
 <p id="message" role="status" aria-live="polite"></p>
 <button id="again" hidden></button>
 </section>
+<div id="online-lobby" hidden><form class="dialog" id="online-form"><p>ONLINE</p><input id="passphrase" type="password" minlength="4" maxlength="64" autocomplete="off" placeholder="Passphrase / 合言葉"><p id="online-status" role="status"></p><button id="online-join" type="submit">Join / 対戦</button><button id="online-cancel" type="button">Cancel / キャンセル</button></form></div>
 <div id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="question"><p id="question"></p><button id="cancel"></button><button id="confirm"></button></div></div>
 </main>
 </body>
