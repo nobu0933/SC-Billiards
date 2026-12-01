@@ -115,8 +115,8 @@ h1{position:absolute;top:57px;left:0;width:100%;margin:0;text-align:center;font-
 #impact-left .impact-dot{position:absolute;width:9px;height:9px;border-radius:50%;background:#d43d47;border:1px solid #fff;transform:translate(-50%,-50%);pointer-events:none;z-index:1}
 .expanded #impact,.expanded #impact-left{display:block;top:164px;z-index:2;touch-action:none}
 .expanded #impact{left:943px}.expanded #impact-left{left:93px}
-.expanded #impact.large-impact{transform:translate(-146px,24px) scale(5);z-index:4}
-.expanded #impact-left.large-impact{transform:translate(146px,24px) scale(5);z-index:4}
+.expanded #impact.large-impact{left:709px;top:100px;width:220px;height:220px;transform:none;box-shadow:inset 0 -30px #72b0a9;z-index:4}
+.expanded #impact-left.large-impact{left:151px;top:100px;width:220px;height:220px;transform:none;box-shadow:inset 0 -30px #72b0a9;z-index:4}
 .expanded .player{top:438px;min-width:176px;height:43px;padding:8px 16px;gap:12px;font-size:21px;pointer-events:none}
 .expanded #left-player{left:216px}.expanded #right-player{right:190px}
 .expanded .player .clock{font-size:19px}.expanded .you-tag{top:2px;left:16px;font-size:9px}
@@ -134,7 +134,7 @@ h1{position:absolute;top:57px;left:0;width:100%;margin:0;text-align:center;font-
 .expanded.shot-active .player,.expanded.shot-active .live-set-score,.expanded.shot-active #message{visibility:hidden}
 #set-result{z-index:5}
 #again{z-index:5}
-.expanded #impact,.expanded #impact-left{z-index:4;transition:transform .28s cubic-bezier(.2,.85,.25,1);transform-origin:center}
+.expanded #impact,.expanded #impact-left{z-index:4;transition:width .28s cubic-bezier(.2,.85,.25,1),height .28s cubic-bezier(.2,.85,.25,1),left .28s cubic-bezier(.2,.85,.25,1),top .28s cubic-bezier(.2,.85,.25,1),box-shadow .28s ease;transform-origin:center}
 @media(prefers-reduced-motion:reduce){.expanded #impact,.expanded #impact-left{transition:none}}
 
 /* Keep focus changes and mobile gestures from scrolling the transformed stage. */
@@ -142,3 +142,11 @@ html,body{position:fixed;inset:0;width:100%;height:100%;margin:0;overflow:hidden
 #stage{position:fixed;top:0;left:0;overflow:clip;touch-action:none}
 body:fullscreen{width:100%;height:100%}
 :root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
+
+/* Repaint vectors at their displayed size instead of scaling a 44px bitmap. */
+#impact::before,#impact-left::before{left:47.7273%;top:0;width:2.2727%;height:90.9091%}
+#impact::after,#impact-left::after{left:0;top:47.7273%;width:100%;height:2.2727%}
+#impact-dot,#impact-left .impact-dot{width:20.4545%;height:20.4545%;transition:border-width .28s ease}
+#impact.large-impact #impact-dot,#impact-left.large-impact .impact-dot{border-width:5px}
+
+.online-action{white-space:nowrap;flex-shrink:0}

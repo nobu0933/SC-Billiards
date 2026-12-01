@@ -24,3 +24,32 @@ test('browser viewport offsets and notch insets preserve the touch coordinates',
  near(corner.x,93);near(corner.y,85);
  assert.ok(l.offsetX>=47&&l.offsetY>=12);
 });
+test('touching the strike control preserves the current impact until the finger moves',()=>{
+ const initial={x:.25,y:-.4},start={x:200,y:120};
+ assert.deepEqual(PoolViewLayout.relativeImpact(start,start,initial,75),initial);
+ const moved=PoolViewLayout.relativeImpact(start,{x:215,y:150},initial,75);
+ near(moved.x,.45);near(moved.y,0);assert.deepEqual(initial,{x:.25,y:-.4});
+ const edge=PoolViewLayout.relativeImpact(start,{x:2000,y:1500},initial,75);near(Math.hypot(edge.x,edge.y),1);
+});
+test('relative touch adjustments follow the displayed axes after portrait rotation',()=>{
+ const l=PoolViewLayout.fit(390,844,true),x=200,y=300;
+ const start=PoolViewLayout.point(l,x,y);
+ const current=PoolViewLayout.point(l,x-15*l.scale,y+30*l.scale);
+ const impact=PoolViewLayout.relativeImpact(start,current,{x:0,y:0},75);
+ near(impact.x,.4);near(impact.y,.2);
+});
+test('expanded action rows respect actual text-button widths and uniform gaps around the pocket',()=>{
+ for(const widths of [[39,39,39,39,39,39,39],[39,39,39,39,39,104,71],[39,39,39,39,39,64,64]]){
+  const positions=PoolViewLayout.actions(widths);
+  for(let i=0;i<widths.length;i++){
+   const left=positions[i],right=left+widths[i];
+   assert.ok(right<=500||left>=580,'button overlaps the middle pocket');
+   if(i){const gap=left-(positions[i-1]+widths[i-1]);
+    assert.ok(gap>=18,'buttons overlap or have insufficient spacing');
+    if(left>=580&&positions[i-1]+widths[i-1]<=500)continue;
+    assert.equal(gap,18);
+   }
+  }
+  assert.ok(positions[0]>=300,'buttons overlap the mode label');
+ }
+});

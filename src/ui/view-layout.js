@@ -15,5 +15,19 @@
     return rotated?{x:view.x+(y-offsetY)/scale,y:view.y+view.height-(x-offsetX)/scale}
       :{x:view.x+(x-offsetX)/scale,y:view.y+(y-offsetY)/scale};
   }
-  root.PoolViewLayout={fit,point};
+  function relativeImpact(start,current,impact,range){
+    const x=impact.x+(current.x-start.x)/range,y=impact.y+(current.y-start.y)/range;
+    const length=Math.hypot(x,y),divisor=Math.max(1,length);
+    return {x:x/divisor,y:y/divisor};
+  }
+  function actions(widths,{right=905,pocketLeft=500,pocketRight=580,gap=18}={}){
+    const positions=new Array(widths.length);
+    for(let i=widths.length-1;i>=0;i--){
+      const width=widths[i];
+      if(right>pocketLeft&&right-width<pocketRight)right=pocketLeft-gap;
+      positions[i]=right-width;right=positions[i]-gap;
+    }
+    return positions;
+  }
+  root.PoolViewLayout={fit,point,relativeImpact,actions};
 })(globalThis);

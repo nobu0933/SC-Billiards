@@ -92,18 +92,20 @@
     if(ballRenderer)ballRenderer.resize(renderDensity);
     diagram();
     $('stage').style.transform=viewport.transform;
-    layoutExpandedActions();
+    actionLayoutKey='';layoutExpandedActions();
   }
   function point(e){return PoolViewLayout.point(viewport,e.clientX,e.clientY);}
+  let actionLayoutKey='';
   function layoutExpandedActions(){
     if(!expanded)return;
-    let right=905;
-    for(const button of [...document.querySelector('.game-actions').children].reverse()){
-      if(button.hidden)continue;
-      const width=button.classList.contains('icon')?39:78;
-      if(right>500&&right-width<580)right=495;
-      button.style.left=(right-width)+'px';right-=width+18;
-    }
+    const buttons=[...document.querySelector('.game-actions').children];
+    const key=buttons.map(b=>b.id+':'+b.hidden+':'+b.textContent).join('|');
+    if(key===actionLayoutKey)return;
+    actionLayoutKey=key;
+    const visible=buttons.filter(b=>!b.hidden);
+    // offsetWidth is in table coordinates, unaffected by viewport scale/rotation.
+    const positions=PoolViewLayout.actions(visible.map(b=>b.offsetWidth));
+    visible.forEach((button,i)=>button.style.left=positions[i]+'px');
   }
   function closeLargeImpact(){
     largeImpact=null;for(const id of ['impact','impact-left'])$(id).classList.remove('large-impact');
@@ -479,9 +481,9 @@
     pc.save();pc.beginPath();pc.roundRect(10,8,23,413,9);pc.clip();
     pc.fillStyle=['#c9df54','#e5df53','#e5a34e','#df6250'][Math.min(3,Math.floor(gauge*4))];pc.fillRect(10,8,23,top-8);
     pc.translate(20,top);pc.rotate(Math.PI/2);pc.drawImage(images.cue,35.87,8.85,144,3,0,-4,412,8);pc.restore();
-    $('impact-dot').style.left=22+match.impact.x*15+'px';
-    $('impact-dot').style.top=22+match.impact.y*15+'px';
-    const leftDot=$('impact-left').querySelector('.impact-dot');leftDot.style.left=22+match.impact.x*15+'px';leftDot.style.top=22+match.impact.y*15+'px';
+    $('impact-dot').style.left=(50+match.impact.x*15/44*100)+'%';
+    $('impact-dot').style.top=(50+match.impact.y*15/44*100)+'%';
+    const leftDot=$('impact-left').querySelector('.impact-dot');leftDot.style.left=(50+match.impact.x*15/44*100)+'%';leftDot.style.top=(50+match.impact.y*15/44*100)+'%';
     if(expanded){const copy=$('power-art-left').getContext('2d');copy.save();copy.setTransform(1,0,0,1,0,0);copy.clearRect(0,0,copy.canvas.width,copy.canvas.height);copy.drawImage($('power-art'),0,0,copy.canvas.width,copy.canvas.height);copy.restore();}
   }
   function onlineError(error){
@@ -598,7 +600,10 @@
   $('table').onpointerleave=()=>{hoverPoint=null;};
   $('table').onpointerup=e=>{
     if(drag?.id!==e.pointerId)return;
-    tableMove(e);pendingTableMove=null;
+    // Touch-up coordinates often shift as the finger loses contact.
+    if(e.pointerType==='touch'){if(pendingTableMove)tableMove(pendingTableMove);}
+    else tableMove(e);
+    pendingTableMove=null;
     if(!['break-alert','striking','moving'].includes(match.phase)){match.phase='aiming';match.message='turn';}
     drag=null;
   };
@@ -618,6 +623,7 @@
   for(const event of ['pointerdown','pointermove','pointerup','pointercancel'])$('power-left')['on'+event]=$('power')['on'+event];
   function impactMove(e){
     if(drag?.kind!=='impact'||drag.id!==e.pointerId)return;
+    if(drag.relative){match.impact=PoolViewLayout.relativeImpact(drag.start,point(e),drag.startImpact,drag.impactRange);return;}
     const rect=drag.element.getBoundingClientRect(),size=rotated?rect.height:rect.width;
     const dx=(e.clientX-(rect.left+rect.width/2))/(size*.34),dy=(e.clientY-(rect.top+rect.height/2))/(size*.34);
     const x=rotated?dy:dx,y=rotated?-dx:dy,length=Math.hypot(x,y);
@@ -628,7 +634,7 @@
     element.onpointerdown=e=>{
       if(e.button!==0||!match||match.isCPU()||inputBlocked()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
       if(expanded&&largeImpact!==id){closeLargeImpact();largeImpact=id;element.classList.add('large-impact');return;}
-      drag={kind:'impact',id:e.pointerId,element};element.setPointerCapture(e.pointerId);impactMove(e);
+      drag={kind:'impact',id:e.pointerId,element,relative:e.pointerType==='touch',start:point(e),startImpact:{...match.impact},impactRange:(expanded&&largeImpact===id?220:44)*.34};element.setPointerCapture(e.pointerId);impactMove(e);
     };
     element.onpointermove=impactMove;
     for(const event of ['pointerup','pointercancel'])element['on'+event]=e=>{if(drag?.kind==='impact'&&drag.id===e.pointerId)drag=null;};
