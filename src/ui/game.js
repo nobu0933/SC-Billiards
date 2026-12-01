@@ -13,7 +13,16 @@
   const images={},textures={},cache={};
   const stampFiles={laugh:'face-laugh-solid-full',tears:'face-grin-squint-tears-solid-full',angry:'face-angry-solid-full',baby:'baby-solid-full',clap:'hands-clapping-solid-full',think:'face-thinking-solid-full'};
   const audio=new PoolAudio();
+  const trails=new PoolTrails();
   for(const event of ['pointerdown','keydown'])document.addEventListener(event,()=>audio.unlock(),{capture:true});
+  const clickSounds=new WeakSet();
+  document.addEventListener('click',e=>{
+    const button=e.target.closest?.('button');
+    if(!button||button.disabled||button.matches('#power,#power-left'))return;
+    clickSounds.add(e);
+  },true);
+  // Bubble phase runs after button handlers, including the sound on/off toggle.
+  document.addEventListener('click',e=>{if(clickSounds.has(e))audio.click();});
   let hoverPoint=null,hoveredNumber=null,rightImpactDrag=null,touchInspection=null,trayPointer=null,boardPointer=null;
   function clearInspection(){touchInspection=null;trayPointer=null;boardPointer=null;hoveredNumber=null;hoverPoint=null;}
   let renderDensity=1;
@@ -65,8 +74,12 @@
     await Promise.all(Array.from({length:15},async(_,i)=>{
       const id=i+1;images['hole'+id]=await load('assets/items/hole_'+String(id).padStart(2,'0')+'.svg');
     }));
-    images.cooperGlow=await load('assets/items/cooper-glow-c.svg');
-    images.magneticGlow=await load('assets/items/magnetic-glow-c.svg');
+    images.cooperGlow=rasterEffect(await load('assets/items/cooper-glow-c.svg'));
+    images.magneticGlow=rasterEffect(await load('assets/items/magnetic-glow-c.svg'));
+  }
+  function rasterEffect(image){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+    canvas.getContext('2d').drawImage(image,0,0,256,256);return canvas;
   }
   function resize(){
     if(touchInspection?.source==='tray')touchInspection.anchor=null;
@@ -332,10 +345,10 @@
     const number=ball.ids[Math.floor(Date.now()/500)%2];
     if(textures[number])front.drawImage(textures[number],cx-radius*.43,cy-radius*.43,radius*.86,radius*.86);
   }
-  function drawSurfaceOutline(points,color){
-    ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(...points[0]);
-    for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);
-    ctx.closePath();ctx.fill();
+  function drawSurfaceOutline(points,color,paint=ctx){
+    paint.fillStyle=color;paint.beginPath();paint.moveTo(...points[0]);
+    for(let i=1;i<points.length;i++)paint.lineTo(...points[i]);
+    paint.closePath();paint.fill();
   }
   function offsetSurface(points,amount){
     const cx=P.grid.centerX,cy=P.grid.centerY;
@@ -348,40 +361,56 @@
   trimOutline.moveTo(...wallTop[0]);
   for(const point of wallTop.slice(1))trimOutline.lineTo(...point);
   trimOutline.closePath();
+  const trailClip=new Path2D();
+  trailClip.moveTo(...P.surfaceOutline[0]);
+  for(const vertex of P.surfaceOutline.slice(1))trailClip.lineTo(...vertex);
+  trailClip.closePath();
   const trimWidth=9;
   const [[trimLeft,trimTop],[trimRight,trimBottom]]=offsetSurface(
     [[P.T.left,P.T.top],[P.T.right,P.T.bottom]],9);
+  const backgroundCanvas=document.createElement('canvas');let backgroundKey='';
+  function drawCachedBackground(variant){
+    const key=variant+':'+ctx.canvas.width+':'+ctx.canvas.height;
+    if(key!==backgroundKey){
+      backgroundCanvas.width=ctx.canvas.width;backgroundCanvas.height=ctx.canvas.height;
+      const paint=backgroundCanvas.getContext('2d');
+      paint.setTransform(backgroundCanvas.width/1080,0,0,backgroundCanvas.height/720,0,0);
+      paint.fillStyle='#e1cbb3';paint.beginPath();paint.roundRect(93,85,894,504,18);paint.fill();
+      // The raised trim and the wall face sit outside the physical green contour.
+      paint.save();
+      paint.lineWidth=2*trimWidth;
+      paint.lineJoin='round';
+      paint.strokeStyle='#1e2a22';
+      paint.stroke(trimOutline);
+      // The rail's outer edges cut both pocket-band ends flush with the cushion.
+      paint.beginPath();
+      paint.rect(trimLeft-trimWidth,trimTop-trimWidth,
+        trimRight-trimLeft+2*trimWidth,trimBottom-trimTop+2*trimWidth);
+      paint.clip();
+      paint.strokeStyle=variant==='super'?'#597571':'#517900';
+      paint.stroke(trimOutline);
+      paint.restore();
+      drawSurfaceOutline(wallTop,'#3a594a',paint);
+      drawSurfaceOutline(P.surfaceOutline,variant==='super'?'#597571':'#477800',paint);
+      paint.strokeStyle='#6d847c';paint.lineWidth=.6;
+      for(let i=1;i<P.grid.columns;i++){
+        const x=P.T.left+(P.T.right-P.T.left)*i/P.grid.columns;
+        paint.beginPath();paint.moveTo(x,P.T.top);paint.lineTo(x,P.T.bottom);paint.stroke();
+      }
+      for(let i=1;i<P.grid.rows;i++){
+        const y=P.T.top+(P.T.bottom-P.T.top)*i/P.grid.rows;
+        paint.beginPath();paint.moveTo(P.T.left,y);paint.lineTo(P.T.right,y);paint.stroke();
+      }
+      backgroundKey=key;
+    }
+    ctx.drawImage(backgroundCanvas,0,0,1080,720);
+  }
   function draw(){
     if(!match)return;
     const s=match.state,c=s.balls[0];
     ctx.clearRect(0,0,1080,720);
     front.clearRect(0,0,1080,720);
-    ctx.fillStyle='#e1cbb3';ctx.beginPath();ctx.roundRect(93,85,894,504,18);ctx.fill();
-    // The raised trim and the wall face sit outside the physical green contour.
-    ctx.save();
-    ctx.lineWidth=2*trimWidth;
-    ctx.lineJoin='round';
-    ctx.strokeStyle='#1e2a22';
-    ctx.stroke(trimOutline);
-    // The rail's outer edges cut both pocket-band ends flush with the cushion.
-    ctx.beginPath();
-    ctx.rect(trimLeft-trimWidth,trimTop-trimWidth,
-      trimRight-trimLeft+2*trimWidth,trimBottom-trimTop+2*trimWidth);
-    ctx.clip();
-    ctx.strokeStyle=s.variant==='super'?'#597571':'#517900';
-    ctx.stroke(trimOutline);
-    ctx.restore();
-    drawSurfaceOutline(wallTop,'#3a594a');
-    drawSurfaceOutline(P.surfaceOutline,s.variant==='super'?'#597571':'#477800');
-    ctx.strokeStyle='#6d847c';ctx.lineWidth=.6;
-    for(let i=1;i<P.grid.columns;i++){
-      const x=P.T.left+(P.T.right-P.T.left)*i/P.grid.columns;
-      ctx.beginPath();ctx.moveTo(x,P.T.top);ctx.lineTo(x,P.T.bottom);ctx.stroke();
-    }
-    for(let i=1;i<P.grid.rows;i++){
-      const y=P.T.top+(P.T.bottom-P.T.top)*i/P.grid.rows;
-      ctx.beginPath();ctx.moveTo(P.T.left,y);ctx.lineTo(P.T.right,y);ctx.stroke();
-    }
+    drawCachedBackground(s.variant);
     if(s.variant==='super')for(const flash of s.fieldFlashes||[]){
       const fade=Math.max(0,1-(Date.now()-flash.start)/500);
       const horizontal=flash.side==='top'||flash.side==='bottom';
@@ -396,6 +425,7 @@
       ctx.shadowBlur=0;ctx.globalAlpha=fade;ctx.lineWidth=4;ctx.stroke();
       ctx.strokeStyle='#f8dce0';ctx.lineWidth=2.2;ctx.stroke();ctx.restore();
     }
+    if(trails.count){ctx.save();ctx.clip(trailClip);trails.draw(ctx,Date.now());ctx.restore();}
     for(const b of s.balls)if(!b.sunk)drawBallShadow(b);
     const centerX=P.grid.centerX,centerY=P.grid.centerY;
     for(const [i,[x,y]] of P.pockets.entries()){
@@ -591,8 +621,19 @@
     e.target.value=cleanPlayerName(e.target.value);
     try{localStorage.setItem(playerNameKey,e.target.value);}catch(e){/* Keep playing if storage is unavailable. */}
   });
-  $('english').onclick=()=>{lang='en';document.documentElement.lang=lang;sync();};
-  $('japanese').onclick=()=>{lang='ja';document.documentElement.lang=lang;sync();};
+  const languageKey='sc-billiards.language';
+  try{
+    const savedLanguage=localStorage.getItem(languageKey);
+    if(savedLanguage==='en'||savedLanguage==='ja')lang=savedLanguage;
+  }catch(e){/* Use English when browser storage is unavailable. */}
+  document.documentElement.lang=lang;
+  function changeLanguage(value){
+    lang=value;document.documentElement.lang=lang;
+    try{localStorage.setItem(languageKey,lang);}catch(e){/* Language switching still works without storage. */}
+    sync();
+  }
+  $('english').onclick=()=>changeLanguage('en');
+  $('japanese').onclick=()=>changeLanguage('ja');
   for(const b of document.querySelectorAll('[data-rule]'))b.onclick=()=>{
     rule=Number(b.dataset.rule);for(const other of document.querySelectorAll('[data-rule]'))other.setAttribute('aria-pressed',other===b);diagram();
   };
@@ -681,6 +722,7 @@
     if(!match||match.isCPU()||inputBlocked()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
     clearInspection();
     const p=point(e),c=match.state.balls[0];
+    if(expanded&&PoolViewLayout.expandedTouchTarget(p)!=='table')return;
     const canPlace=match.canPlace();
     drag={kind:canPlace&&Math.hypot(p.x-c.x,p.y-c.y)<25?'place':'aim',id:e.pointerId};
     $('table').setPointerCapture(e.pointerId);tableMove(e);
@@ -800,6 +842,7 @@
     const elapsed=Math.max(0,(now-lastUpdate)/1000);
     lastUpdate=now;
     if(online?.live){online.localPower=power;online.tick(elapsed);match=online.replay||online.live;audio.flush(match.soundEvents);}else if(match){match.update(elapsed,now);audio.flush(match.soundEvents);}
+    if(match)trails.update(match.state,now,['moving','replay-moving'].includes(match.phase));else trails.clear();
   }
   // Rendering may stop in a hidden tab. A shared clock prevents double stepping.
   setInterval(advanceSimulation,100);

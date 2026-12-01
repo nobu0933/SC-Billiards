@@ -206,7 +206,7 @@
       if(!p||p.round!==this.round||this.live.state.turn===this.seat||!['aiming','placing'].includes(this.live.phase)||
         ![p.angle,p.x,p.y,p.impact?.x,p.impact?.y,p.power??0].every(Number.isFinite))return;
       const from=this.visualPreview();
-      if(this.live.state.ballInHand)this.live.place(p.x,p.y);
+      if(this.live.state.ballInHand)this.live.place(p.x,p.y,false);
       this.live.angle=p.angle;this.live.impact={x:Math.max(-1,Math.min(1,p.impact.x)),y:Math.max(-1,Math.min(1,p.impact.y))};
       this.live.previewPower=Math.max(0,Math.min(1,p.power||0));
       this.previewTween=this.replay?null:{from,to:this.previewState(),start:this.now()};
@@ -255,7 +255,7 @@
       if(c.type!=='shot'||this.live.state.turn!==seat||!['aiming','placing'].includes(this.live.phase))return;
       if(![c.angle,c.power,c.impactY,c.x,c.y].every(Number.isFinite)||c.power<0||c.power>1||Math.abs(c.impactY)>1)return;
       const m=this.live,ball=m.state.balls[0];
-      if(m.state.ballInHand){if(!m.place(c.x,c.y))return;}
+      if(m.state.ballInHand){if(!m.place(c.x,c.y,false))return;}
       else if(Math.hypot(ball.x-c.x,ball.y-c.y)>.01)return;
       m.networkShot={seat,seq:c.seq};m.angle=c.angle;m.impact={x:0,y:c.impactY};m.shoot(c.power,this.now());this.publish();
     }

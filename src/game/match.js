@@ -27,9 +27,10 @@
     aim(){
       const s=this.state,c=s.balls[0],ids=R.legal(s);
       const targets=s.balls.filter(b=>b.kind!=='hole');
-      const candidates=targets.filter(b=>!b.sunk&&(b.ids||[b.id]).some(id=>ids.includes(id))).sort((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)-Math.hypot(b.x-c.x,b.y-c.y));
-      const visible=candidates.find(b=>P.trace(targets,Math.atan2(b.y-c.y,b.x-c.x)).hit===b);
-      const target=visible||candidates[0];
+      const candidates=targets.filter(b=>!b.sunk&&(b.ids||[b.id]).some(id=>ids.includes(id)))
+        .map(ball=>({ball,distance:Math.hypot(ball.x-c.x,ball.y-c.y)})).sort((a,b)=>a.distance-b.distance);
+      const visible=candidates.find(({ball})=>P.trace(targets,Math.atan2(ball.y-c.y,ball.x-c.x)).hit===ball);
+      const target=(visible||candidates[0])?.ball;
       this.angle=target?Math.atan2(target.y-c.y,target.x-c.x)+this.aimOffset:0;
     }
     remaining(now=Date.now()){return this.replay?this.replay.livePhase==='ended'?this.shotSeconds:Math.max(0,Math.ceil((this.replay.frozenRemaining??(this.deadline-now))/1000)):['break-alert','striking','moving','online-wait','ended'].includes(this.phase)?this.shotSeconds:Math.max(0,Math.ceil((this.deadline-now)/1000));}
@@ -110,11 +111,11 @@
       return !this.replay&&!['break-alert','striking','moving','online-wait','ended'].includes(this.phase)
         && (this.state.ballInHand || this.state.mode==='practice');
     }
-    place(x,y){
+    place(x,y,retarget=true){
       if(!this.canPlace())return false;
       if(!(this.state.variant==='super'?PoolSuper.valid(this.state,x,y):P.valid(this.state.balls,x,y)))return false;
       if(this.state.break&&this.state.mode!=='practice'&&x>P.grid.headX+5)return false;
-      Object.assign(this.state.balls[0],{x,y,sunk:false});this.aim();return true;
+      Object.assign(this.state.balls[0],{x,y,sunk:false});if(retarget)this.aim();return true;
     }
     shoot(power,now=Date.now()){
       if(this.replay||['break-alert','striking','moving','online-wait','ended'].includes(this.phase))return;

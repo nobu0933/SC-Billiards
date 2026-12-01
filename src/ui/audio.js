@@ -3,9 +3,9 @@
   class PoolAudio {
     constructor(){
       this.context=null;this.buffers={};this.last={};this.voices=0;this.enabled=true;this.activeSources=new Set();
-      this.files=Promise.all(['cue','collision','pocket','rail','cooperA','cooperC','breakWall','breakCue'].map(async name=>{
+      this.files=Promise.all(['cue','collision','pocket','rail','cooperA','cooperC','breakWall','breakCue','put'].map(async name=>{
         const special={cooperA:'A-formation',cooperC:'C-formation',breakWall:'C-breakup-wall',breakCue:'C-breakup-cue'};
-        const response=await fetch('assets/audio/'+(special[name]?'previews/cooper/'+special[name]:name)+'.wav');
+        const response=await fetch('assets/audio/'+(special[name]?'previews/cooper/'+special[name]:name)+(name==='put'?'.mp3':'.wav'));
         if(!response.ok)throw new Error('Sound asset unavailable');
         return [name,await response.arrayBuffer()];
       })).catch(()=>[]);
@@ -19,11 +19,17 @@
         const limiter=this.context.createDynamicsCompressor();
         limiter.threshold.value=-12;limiter.ratio.value=8;
         master.connect(limiter);limiter.connect(this.context.destination);this.master=master;
-        this.files.then(files=>Promise.all(files.map(async ([name,data])=>{
+        this.ready=this.files.then(files=>Promise.all(files.map(async ([name,data])=>{
           this.buffers[name]=await this.context.decodeAudioData(data);
         }))).catch(()=>{});
       }
       if(this.context.state==='suspended')this.context.resume().catch(()=>{});
+    }
+    click(){
+      if(!this.enabled)return;
+      this.unlock();
+      if(this.buffers.put)this.play('put',.5);
+      else this.ready?.then(()=>{if(this.enabled)this.play('put',.5);});
     }
     setEnabled(enabled){
       this.enabled=Boolean(enabled);
