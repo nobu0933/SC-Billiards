@@ -17,6 +17,7 @@
 /tools/generate_sfx.py
 /tools/generate_cooper_previews.py
 /tools/generate_breakup_previews.py
+/tools/generate_bgm.py
 
 # Retired effect
 /assets/audio/cooper.wav

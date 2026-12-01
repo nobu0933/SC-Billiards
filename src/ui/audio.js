@@ -3,9 +3,11 @@
   class PoolAudio {
     constructor(){
       this.context=null;this.buffers={};this.last={};this.voices=0;this.enabled=true;this.activeSources=new Set();this.sourceGains=new Map();
-      this.files=Promise.all(['cue','collision','pocket','rail','cooperA','cooperC','breakWall','breakCue','put'].map(async name=>{
+      this.timeWarnings=new WeakSet();
+      this.foulWarnings=new WeakMap();
+      this.files=Promise.all(['cue','collision','pocket','rail','cooperA','cooperC','breakWall','breakCue','put','point','matching','time-alert','foul','change'].map(async name=>{
         const special={cooperA:'A-formation',cooperC:'C-formation',breakWall:'C-breakup-wall',breakCue:'C-breakup-cue'};
-        const response=await fetch('assets/audio/'+(special[name]?'previews/cooper/'+special[name]:name)+(name==='put'?'.mp3':'.wav'));
+        const response=await fetch('assets/audio/'+(special[name]?'previews/cooper/'+special[name]:name)+(['put','point','matching','time-alert','foul','change'].includes(name)?'.mp3':'.wav'));
         if(!response.ok)throw new Error('Sound asset unavailable');
         return [name,await response.arrayBuffer()];
       }).map(task=>task.catch(()=>null))).then(files=>files.filter(Boolean));
@@ -65,6 +67,33 @@
       const play=()=>{if(this.enabled&&this.context===context)this.play('put',.5);};
       if(this.buffers.put&&(!context||context.state==='running'))play();
       else Promise.all([this.ready,resumed]).then(play);
+    }
+    notice(name){
+      if(!this.enabled||!this.context||document.hidden)return;
+      const resumed=this.unlock(),context=this.context;
+      const volume={change:.30,foul:.195,'time-alert':.2925,matching:.39,point:.52}[name]??.65;
+      const play=()=>{if(this.enabled&&this.context===context&&!document.hidden)this.play(name,volume);};
+      if(this.buffers[name]&&context.state==='running')play();
+      else Promise.all([this.ready,resumed]).then(play);
+    }
+    checkFoul(match,seat=0){
+      const event=match.foulEvent;
+      if(match.replay||!event||['striking','moving','online-wait'].includes(match.phase))return;
+      if(this.foulWarnings.get(match)===event.sequence)return;
+      this.foulWarnings.set(match,event.sequence);
+      if(event.foul&&(match.state.mode==='local'||event.turn===seat))this.notice('foul');
+      if(!event.foul&&['aiming','placing'].includes(match.phase)&&Number.isInteger(event.nextTurn)&&event.nextTurn!==event.turn&&event.winner==null)this.notice('change');
+    }
+    checkTime(match,now){
+      if(!match)return;
+      // Offline replay freezes the current turn; it must not re-arm its warning.
+      if(match.replay&&match.state.mode!=='online')return;
+      if(match.state.mode==='practice'||!['aiming','placing'].includes(match.phase)){
+        this.timeWarnings.delete(match);return;
+      }
+      const remaining=Number.isFinite(match.deadline)?(match.deadline-now)/1000:match.remaining(now);
+      if(remaining>=10){this.timeWarnings.delete(match);return;}
+      if(!this.timeWarnings.has(match)){this.timeWarnings.add(match);this.notice('time-alert');}
     }
     setEnabled(enabled){
       this.enabled=Boolean(enabled);

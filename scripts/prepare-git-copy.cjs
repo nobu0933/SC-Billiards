@@ -19,7 +19,8 @@ for(let id=0;id<=15;id++)add(`assets/items/ball_${String(id).padStart(2,'0')}.sv
 for(let id=1;id<=15;id++)add(`assets/items/hole_${String(id).padStart(2,'0')}.svg`);
 for(const name of ['cue','pocket','cooper-glow-c','magnetic-glow-c'])add(`assets/items/${name}.svg`);
 for(const name of ['cue','collision','pocket','rail'])add(`assets/audio/${name}.wav`);
-add('assets/audio/put.mp3');
+for(const name of ['put','point','matching','time-alert','foul','change'])add(`assets/audio/${name}.mp3`);
+for(const name of ['after-hours','velvet-break'])add(`assets/audio/bgm/${name}.mp3`);
 for(const name of ['A-formation','C-formation','C-breakup-wall','C-breakup-cue'])add(`assets/audio/previews/cooper/${name}.wav`);
 fs.mkdirSync(path.join(root,'.tmp'),{recursive:true});
 const output=fs.mkdtempSync(path.join(root,'.tmp','git-copy-'));

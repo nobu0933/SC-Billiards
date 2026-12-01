@@ -14,6 +14,7 @@ test('break fouls restore the initial table and halve the same player clock down
     m.events={first:1,rail:false,breakRails:new Set(),pots:[]};
     m.finish(100000);
     assert.equal(m.phase,'break-alert');
+    assert.equal(m.foulEvent.turn,1);assert.equal(m.foulEvent.foul,'breakFoul');
     assert.equal(m.canReplay(),false);
     const held=structuredClone(m.state.balls);
     m.shoot(1,100100);
@@ -36,6 +37,7 @@ test('a break scratch keeps the played table and passes ball in hand to the oppo
   const object=m.state.balls.find(b=>b.id===1);object.x+=30;
   m.events={first:[1],rail:true,breakRails:new Set([1,2,3,4]),pots:[0],falls:[]};
   m.finish();
+  assert.deepEqual(m.foulEvent,{sequence:1,turn:0,foul:'scratch',nextTurn:1,winner:null});
   assert.equal(m.state.break,false);
   assert.equal(m.state.turn,1);
   assert.equal(m.state.ballInHand,true);

@@ -1,6 +1,6 @@
 /* Firebase transport is loaded only when ONLINE is selected. */
 (function(root){
-  const fields=['state','initialState','phase','angle','impact','message','deadline','shotSeconds','aimOffset','breaker','before','pendingPower','pendingImpactY','strikeTime','breakAlertUntil','networkExit','networkShot','onlineStartAt'];
+  const fields=['state','initialState','phase','angle','impact','message','deadline','shotSeconds','aimOffset','breaker','before','pendingPower','pendingImpactY','strikeTime','breakAlertUntil','foulEvent','networkExit','networkShot','onlineStartAt'];
   const pack=m=>JSON.stringify(Object.fromEntries(fields.filter(k=>m[k]!==undefined).map(k=>[k,m[k]])));
   function unpack(m,json){Object.assign(m,JSON.parse(json));m.accumulator=0;m.pocketEffects=[];}
   const cleanName=s=>String(s||'Player').replace(/[^a-z0-9]/gi,'').slice(0,10)||'Player';

@@ -13,10 +13,11 @@
   const images={},textures={},cache={};
   const stampFiles={laugh:'face-laugh-solid-full',tears:'face-grin-squint-tears-solid-full',angry:'face-angry-solid-full',baby:'baby-solid-full',clap:'hands-clapping-solid-full',think:'face-thinking-solid-full'};
   const audio=new PoolAudio();
+  const backgroundMusic=new PoolMusic();
   const trails=new PoolTrails();
-  for(const event of ['pointerdown','pointerup','touchend','keydown'])document.addEventListener(event,()=>audio.unlock(true),{capture:true,passive:true});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.pause();else audio.recover();});
-  for(const event of ['focus','pageshow'])window.addEventListener(event,()=>audio.recover());
+  for(const event of ['pointerdown','pointerup','touchend','keydown'])document.addEventListener(event,()=>{audio.unlock(true);backgroundMusic.unlock();},{capture:true,passive:true});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.pause();backgroundMusic.pause();}else{audio.recover();backgroundMusic.recover();}});
+  for(const event of ['focus','pageshow'])window.addEventListener(event,()=>{audio.recover();backgroundMusic.recover();});
   const clickSounds=new WeakSet();
   document.addEventListener('click',e=>{
     const button=e.target.closest?.('button');
@@ -30,7 +31,7 @@
   let renderDensity=1;
   let ballRenderer=null;
   let rendererError='';
-  let setScores=[0,0],awardedWinner=null,resultStarted=0;
+  let setScores=[0,0],awardedWinner=null,resultStarted=0,pointPlayed=false;
   const front=$('front-layer').getContext('2d');
   const colors=['#ffffff','#e5df53','#8e91ed','#b97d85','#9f89bd','#dca478','#d8dc54','#b3a994','#14241b'];
   const text={
@@ -142,7 +143,7 @@
     for(const id of ['left-set-score','right-set-score'])delete $(id).dataset.layoutKey;
     closeStampMenu();$('stamp-effects').replaceChildren();
     if(!keepScores)setScores=[0,0];
-    awardedWinner=null;resultStarted=0;
+    awardedWinner=null;resultStarted=0;pointPlayed=false;
     match=networkMatch||new PoolMatch(rule,mode,$('player-name').value||'Player',variant,andreev,samePairReturn);
     if(!networkMatch){match.state.turn=breaker;match.breaker=breaker;match.aim();}
     $('title-screen').hidden=true;$('game-screen').hidden=false;
@@ -178,7 +179,7 @@
       if(awardedWinner!==null)setScores[awardedWinner]--;
       awardedWinner=winner;
       if(winner!==null)setScores[winner]++;
-      resultStarted=performance.now();
+      resultStarted=performance.now();pointPlayed=false;
     }
     const ended=match.phase==='ended'&&!match.replay;
     $('set-result').hidden=!ended||live.mode==='practice';
@@ -187,6 +188,7 @@
       (online?(live.winner===online.seat?'You':'Opponent'):name(live.winner))+(lang==='ja'?'がセットを獲得！':' wins the set!');
     if(ended&&$('set-heading').textContent!==heading)setText($('set-heading'),heading);
     const incremented=performance.now()-resultStarted>=750;
+    if(ended&&winner!==null&&incremented&&!pointPlayed){pointPlayed=true;audio.notice('point');}
     for(const [side,turn] of [['left',online?1-online.seat:1],['right',online?online.seat:0]]){
       const label=$(side+'-set-score'),player=$(side+'-player');
       label.hidden=live.mode==='practice';
@@ -236,6 +238,7 @@
 
   };
   function sync(){
+    backgroundMusic.setScene($('game-screen').hidden?null:match?.state.mode);
     syncLobbyLanguage();
     $('stamp-toggle').hidden=!online||!match;
     $('stamp-toggle').disabled=!!online&&(online.closed||online.retired||online.peerLeft);
@@ -265,11 +268,12 @@
     $('stage').classList.toggle('normal-table',s.variant!=='super');
     $('break-alert').hidden=match.phase!=='break-alert';
     setText($('break-alert'),lang==='ja'?'ブレイクファウル':'Break foul');
+    audio.checkFoul(match,online?online.seat:0);
     for(const img of $('balls').children)img.classList.toggle('sunk',s.balls.filter(b=>b.kind!=='hole'&&(b.ids||[b.id]).includes(Number(img.dataset.id))).every(b=>b.sunk));
     setText($('low-owner'),s.groups.includes('low')?name(s.groups.indexOf('low'))+' ▸':'');
     setText($('high-owner'),s.mode!=='practice'&&s.groups.includes('high')?'◂ '+name(s.groups.indexOf('high')):'');
     if(s.mode==='practice'&&s.groups[0]==='high'){setText($('low-owner'),'');setText($('high-owner'),'◂ '+name(0));}
-    setText($('message'),onlineStatus||rendererError || (match.replay?tr('replay'):match.phase==='ended'?(s.mode==='practice'?(s.winner===0?tr('clear'):tr('lose')):name(s.winner)+' '+tr('win')):online&&live.turn!==online.seat&&['aiming','placing'].includes(online.live.phase)?(lang==='ja'?'相手が操作中':'Opponent is playing'):tr(match.message)));
+    setText($('message'),onlineStatus||rendererError || (match.replay?tr('replay'):match.phase==='ended'?(s.mode==='practice'?(s.winner===0?tr('clear'):tr('lose')):name(s.winner)+' '+tr('win')):online&&live.turn!==online.seat&&['aiming','placing'].includes(online.live.phase)?(lang==='ja'?'相手が操作中':'Opponent is playing'):match.isCPU()&&['aiming','placing','striking'].includes(match.phase)?(lang==='ja'?'CPUが操作中':'CPU is playing'):tr(match.message)));
     $('set-result').classList.toggle('online-result',!!online);
     setText($('online-result-message'),onlineStatus);
     $('again').hidden=match.phase!=='ended';
@@ -562,6 +566,7 @@
         const msg=(messages[value]||messages.left)[lang==='ja'?0:1];
         setText($('online-status'),msg);if(!['waiting','found'].includes(value))onlineStatus=msg;
         if(value==='found'){
+          audio.notice('matching');
           $('online-form').classList.add('opponent-found');
           for(const id of ['match-select','online-instructions','passphrase','online-password','online-wait-mode'])$(id).hidden=true;
           $('online-opponent').hidden=false;setText($('online-opponent'),session.seat===0?session.meta.guestName:session.meta.hostName);
@@ -642,21 +647,43 @@
   for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
     if(b.dataset.mode==='online'){$('passphrase').value='';$('online-lobby').hidden=false;lobbyWaiting(false);syncLobbyLanguage();setText($('online-status'),'');return;}start(b.dataset.mode);
   };
+  function savedToggle(key,fallback){
+    try{const value=localStorage.getItem('sc-billiards.'+key);return value==='true'?true:value==='false'?false:fallback;}
+    catch(e){return fallback;}
+  }
+  function saveToggle(key,value){
+    try{localStorage.setItem('sc-billiards.'+key,String(value));}catch(e){/* Settings remain usable when browser storage is unavailable. */}
+  }
+  function syncAudioButtons(){
+    audio.setEnabled(sound);
+    backgroundMusic.setEnabled(music);
+    for(const [selector,prefix,enabled] of [['.music','bgm',music],['.sound','sound',sound]]){
+      for(const button of document.querySelectorAll(selector)){
+        button.querySelector('img').src='assets/icon/'+prefix+'-'+(enabled?'on':'off')+'.svg';
+        button.setAttribute('aria-pressed',enabled);
+      }
+    }
+  }
+  function syncExpandButton(){
+    $('expand').querySelector('img').src='assets/icon/'+(expanded?'expand-off':'expand')+'.svg';
+    $('expand').setAttribute('aria-pressed',expanded);
+  }
+  music=savedToggle('music',music);sound=savedToggle('sound',sound);expanded=savedToggle('expanded',expanded);
+  syncAudioButtons();syncExpandButton();
   for(const b of document.querySelectorAll('.music'))b.onclick=()=>{
-    music=!music;for(const other of document.querySelectorAll('.music')){other.querySelector('img').src='assets/icon/bgm-'+(music?'on':'off')+'.svg';other.setAttribute('aria-pressed',music);}
+    music=!music;saveToggle('music',music);syncAudioButtons();
   };
   for(const b of document.querySelectorAll('.sound'))b.onclick=()=>{
-    sound=!sound;audio.setEnabled(sound);for(const other of document.querySelectorAll('.sound')){other.querySelector('img').src='assets/icon/sound-'+(sound?'on':'off')+'.svg';other.setAttribute('aria-pressed',sound);}
+    sound=!sound;saveToggle('sound',sound);syncAudioButtons();
   };
   $('expand').onclick=()=>{
     expanded=!expanded;closeStampMenu();$('stamp-effects').replaceChildren();closeLargeImpact();pressedPointers.clear();$('stage').classList.remove('gesture-active');
-    $('expand').querySelector('img').src='assets/icon/'+(expanded?'expand-off':'expand')+'.svg';
-    $('expand').setAttribute('aria-pressed',expanded);resize();sync();
+    saveToggle('expanded',expanded);syncExpandButton();resize();sync();
   };
   $('home').onclick=()=>{modalAction='home';sync();$('modal').hidden=false;drag=null;rightImpactDrag=null;power=0;$('cancel').focus();};
   $('cancel').onclick=()=>{$('modal').hidden=true;$('home').focus();};
   $('modal').onclick=e=>{if(e.target===$('modal'))$('cancel').click();};
-  $('confirm').onclick=async()=>{if(online){$('modal').hidden=true;if(modalAction==='surrender'){online.send({type:'surrender'});return;}await online.leave();online=null;onlineStatus='';}match=null;closeStampMenu();$('stamp-effects').replaceChildren();$('modal').hidden=true;$('game-screen').hidden=true;$('title-screen').hidden=false;closeLargeImpact();resize();};
+  $('confirm').onclick=async()=>{if(online){$('modal').hidden=true;if(modalAction==='surrender'){online.send({type:'surrender'});return;}await online.leave();online=null;onlineStatus='';}match=null;closeStampMenu();$('stamp-effects').replaceChildren();$('modal').hidden=true;$('game-screen').hidden=true;$('title-screen').hidden=false;closeLargeImpact();resize();sync();};
   $('undo').onclick=()=>{clearInspection();match.undo();drag=null;hoverPoint=null;power=0;sync();};
   $('replay').onclick=()=>{clearInspection();if(online){online.toggleReplay();match=online.replay||online.live;}else match.toggleReplay();drag=null;rightImpactDrag=null;power=0;sync();};
   $('reflection-guide').onclick=()=>{
@@ -837,7 +864,7 @@
     const elapsed=Math.max(0,(now-lastUpdate)/1000);
     lastUpdate=now;
     if(online?.live){online.localPower=power;online.tick(elapsed);match=online.replay||online.live;audio.flush(match.soundEvents);}else if(match){match.update(elapsed,now);audio.flush(match.soundEvents);}
-    if(match)trails.update(match.state,now,['moving','replay-moving'].includes(match.phase));else trails.clear();
+    if(match){audio.checkTime(online?.live||match,online?online.now():now);trails.update(match.state,now,['moving','replay-moving'].includes(match.phase));}else trails.clear();
   }
   // Rendering may stop in a hidden tab. A shared clock prevents double stepping.
   setInterval(advanceSimulation,100);

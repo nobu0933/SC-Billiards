@@ -162,6 +162,8 @@
     }
     finish(now=Date.now()){
       const s=this.state,result=R.evaluate(this.before,s.balls,this.events);
+      this.foulEvent={sequence:(this.foulEvent?.sequence??0)+1,turn:this.before.turn,foul:result.foul,
+        nextTurn:this.before.break&&result.foul==='breakFoul'?this.before.turn:result.turn,winner:result.winner};
       if(this.before.break&&result.foul==='breakFoul'){
         this.phase='break-alert';this.message='moving';
         this.breakAlertUntil=now+1200;
