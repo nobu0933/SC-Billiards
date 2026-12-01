@@ -68,3 +68,9 @@ test('expanded touch zones separate both power controls and spin controls from t
   assert.equal(PoolViewLayout.expandedTouchTarget(PoolViewLayout.point(l,sx,sy)),'power-left');
  }
 });
+test('normal aiming rejects the wooden frame and accepts only the actual inner surface',()=>{
+ require('../src/game/physics.js');
+ const outline=PoolPhysics.surfaceOutline;
+ for(const point of [{x:100,y:337},{x:980,y:337},{x:300,y:100},{x:500,y:580}])assert.equal(PoolViewLayout.insideSurface(point,outline),false);
+ for(const point of [{x:350,y:337},{x:540,y:300},{x:900,y:400}])assert.equal(PoolViewLayout.insideSurface(point,outline),true);
+});

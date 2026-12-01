@@ -38,5 +38,13 @@
     }
     return x>=159&&x<=921&&y>=145&&y<=528?'table':null;
   }
-  root.PoolViewLayout={fit,point,relativeImpact,actions,expandedTouchTarget};
+  function insideSurface({x,y},outline){
+    let inside=false;
+    for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+      const [ax,ay]=outline[i],[bx,by]=outline[j];
+      if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;
+    }
+    return inside;
+  }
+  root.PoolViewLayout={fit,point,relativeImpact,actions,expandedTouchTarget,insideSurface};
 })(globalThis);

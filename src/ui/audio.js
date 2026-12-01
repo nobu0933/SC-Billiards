@@ -2,41 +2,75 @@
 (function(root){
   class PoolAudio {
     constructor(){
-      this.context=null;this.buffers={};this.last={};this.voices=0;this.enabled=true;this.activeSources=new Set();
+      this.context=null;this.buffers={};this.last={};this.voices=0;this.enabled=true;this.activeSources=new Set();this.sourceGains=new Map();
       this.files=Promise.all(['cue','collision','pocket','rail','cooperA','cooperC','breakWall','breakCue','put'].map(async name=>{
         const special={cooperA:'A-formation',cooperC:'C-formation',breakWall:'C-breakup-wall',breakCue:'C-breakup-cue'};
         const response=await fetch('assets/audio/'+(special[name]?'previews/cooper/'+special[name]:name)+(name==='put'?'.mp3':'.wav'));
         if(!response.ok)throw new Error('Sound asset unavailable');
         return [name,await response.arrayBuffer()];
-      })).catch(()=>[]);
+      }).map(task=>task.catch(()=>null))).then(files=>files.filter(Boolean));
     }
-    unlock(){
+    createContext(Audio){
+      const old=this.context;
+      if(old){old.onstatechange=null;this.stopVoices();if(old.state!=='closed')old.close?.().catch(()=>{});}
+      const context=new Audio();this.context=context;this.last={};this.resumePending=null;
+      this.failedContext=null;this.resumeAttemptAt=0;
+      const master=context.createGain();master.gain.value=this.enabled?.65:0;
+      const limiter=context.createDynamicsCompressor();limiter.threshold.value=-12;limiter.ratio.value=8;
+      master.connect(limiter);limiter.connect(context.destination);this.master=master;
+      context.onstatechange=()=>{if(context===this.context&&context.state==='running'){this.last={};this.failedContext=null;}};
+      this.ready=this.files.then(files=>Promise.all(files.map(async ([name,data])=>{
+        if(this.buffers[name])return;
+        try{const buffer=await context.decodeAudioData(data.slice(0));if(context===this.context)this.buffers[name]=buffer;}catch(e){/* A failed sound does not disable other effects. */}
+      }))).catch(()=>{});
+    }
+    unlock(gesture=false){
       const Audio=root.AudioContext||root.webkitAudioContext;
       if(!Audio)return;
-      if(!this.context){
-        this.context=new Audio();
-        const master=this.context.createGain();master.gain.value=this.enabled?.65:0;
-        const limiter=this.context.createDynamicsCompressor();
-        limiter.threshold.value=-12;limiter.ratio.value=8;
-        master.connect(limiter);limiter.connect(this.context.destination);this.master=master;
-        this.ready=this.files.then(files=>Promise.all(files.map(async ([name,data])=>{
-          this.buffers[name]=await this.context.decodeAudioData(data);
-        }))).catch(()=>{});
+      if(!this.context||this.context.state==='closed')this.createContext(Audio);
+      let context=this.context;
+      // Some mobile contexts remain interrupted after resume. Rebuild only on a later user gesture.
+      if(gesture&&context.state!=='running'&&(this.failedContext===context||this.resumePending&&Date.now()-this.resumeAttemptAt>1000)){
+        this.createContext(Audio);context=this.context;
       }
-      if(this.context.state==='suspended')this.context.resume().catch(()=>{});
+      if(context.state==='running'||!this.enabled||this.resumePending&&!gesture)return;
+      this.resumeAttemptAt=Date.now();
+      try{
+        const pending=Promise.resolve(context.resume()).then(()=>{
+          if(context!==this.context)return;
+          if(context.state!=='running')this.failedContext=context;
+          else {this.last={};this.failedContext=null;}
+        }).catch(()=>{if(context===this.context)this.failedContext=context;}).finally(()=>{
+          if(this.resumePending===pending)this.resumePending=null;
+        });
+        this.resumePending=pending;return pending;
+      }catch(e){this.failedContext=context;}
+    }
+    recover(){if(this.context&&this.enabled&&!document.hidden)this.unlock();}
+    stopVoices(){
+      for(const source of this.activeSources){
+        source.onended=null;try{source.stop();}catch(e){}source.disconnect?.();this.sourceGains.get(source)?.disconnect();
+      }
+      this.activeSources.clear();this.sourceGains.clear();this.voices=0;
+    }
+    pause(){
+      this.stopVoices();
+      if(this.context&&this.context.state!=='closed'){
+        try{Promise.resolve(this.context.suspend?.()).catch(()=>{});}catch(e){}
+      }
     }
     click(){
       if(!this.enabled)return;
-      this.unlock();
-      if(this.buffers.put)this.play('put',.5);
-      else this.ready?.then(()=>{if(this.enabled)this.play('put',.5);});
+      const resumed=this.unlock(true),context=this.context;
+      const play=()=>{if(this.enabled&&this.context===context)this.play('put',.5);};
+      if(this.buffers.put&&(!context||context.state==='running'))play();
+      else Promise.all([this.ready,resumed]).then(play);
     }
     setEnabled(enabled){
       this.enabled=Boolean(enabled);
       if(this.master)this.master.gain.setValueAtTime(this.enabled?.65:0,this.context.currentTime);
       if(!this.enabled){
-        for(const source of this.activeSources)source.stop();
-        this.activeSources.clear();
+        this.stopVoices();
       }
     }
     play(name,strength,rate=1){
@@ -49,8 +83,8 @@
       source.buffer=this.buffers[name];
       source.playbackRate.value=rate;
       gain.gain.value=Math.max(0,Math.min(1,strength));
-      source.connect(gain);gain.connect(this.master);this.voices++;this.activeSources.add(source);
-      source.onended=()=>{this.voices--;this.activeSources.delete(source);source.disconnect();gain.disconnect();};
+      source.connect(gain);gain.connect(this.master);this.voices++;this.activeSources.add(source);this.sourceGains.set(source,gain);
+      source.onended=()=>{if(this.activeSources.delete(source))this.voices=Math.max(0,this.voices-1);this.sourceGains.delete(source);source.disconnect();gain.disconnect();};
       source.start();
     }
     flush(events){

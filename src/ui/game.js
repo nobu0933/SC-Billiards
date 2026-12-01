@@ -14,7 +14,9 @@
   const stampFiles={laugh:'face-laugh-solid-full',tears:'face-grin-squint-tears-solid-full',angry:'face-angry-solid-full',baby:'baby-solid-full',clap:'hands-clapping-solid-full',think:'face-thinking-solid-full'};
   const audio=new PoolAudio();
   const trails=new PoolTrails();
-  for(const event of ['pointerdown','keydown'])document.addEventListener(event,()=>audio.unlock(),{capture:true});
+  for(const event of ['pointerdown','pointerup','touchend','keydown'])document.addEventListener(event,()=>audio.unlock(true),{capture:true,passive:true});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.pause();else audio.recover();});
+  for(const event of ['focus','pageshow'])window.addEventListener(event,()=>audio.recover());
   const clickSounds=new WeakSet();
   document.addEventListener('click',e=>{
     const button=e.target.closest?.('button');
@@ -638,7 +640,6 @@
     rule=Number(b.dataset.rule);for(const other of document.querySelectorAll('[data-rule]'))other.setAttribute('aria-pressed',other===b);diagram();
   };
   for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
-    requestGameFullscreen();
     if(b.dataset.mode==='online'){$('passphrase').value='';$('online-lobby').hidden=false;lobbyWaiting(false);syncLobbyLanguage();setText($('online-status'),'');return;}start(b.dataset.mode);
   };
   for(const b of document.querySelectorAll('.music'))b.onclick=()=>{
@@ -647,13 +648,7 @@
   for(const b of document.querySelectorAll('.sound'))b.onclick=()=>{
     sound=!sound;audio.setEnabled(sound);for(const other of document.querySelectorAll('.sound')){other.querySelector('img').src='assets/icon/sound-'+(sound?'on':'off')+'.svg';other.setAttribute('aria-pressed',sound);}
   };
-  function requestGameFullscreen(){
-    if(window.matchMedia('(pointer: coarse)').matches&&!document.fullscreenElement){
-      try{const request=document.documentElement.requestFullscreen?.({navigationUI:'hide'});request?.catch(()=>{});}catch(e){/* Fit the visible browser viewport when fullscreen is unavailable. */}
-    }
-  }
   $('expand').onclick=()=>{
-    requestGameFullscreen();
     expanded=!expanded;closeStampMenu();$('stamp-effects').replaceChildren();closeLargeImpact();pressedPointers.clear();$('stage').classList.remove('gesture-active');
     $('expand').querySelector('img').src='assets/icon/'+(expanded?'expand-off':'expand')+'.svg';
     $('expand').setAttribute('aria-pressed',expanded);resize();sync();
@@ -722,7 +717,7 @@
     if(!match||match.isCPU()||inputBlocked()||match.replay||['break-alert','striking','moving','ended'].includes(match.phase))return;
     clearInspection();
     const p=point(e),c=match.state.balls[0];
-    if(expanded&&PoolViewLayout.expandedTouchTarget(p)!=='table')return;
+    if(!PoolViewLayout.insideSurface(p,P.surfaceOutline)||expanded&&PoolViewLayout.expandedTouchTarget(p)!=='table')return;
     const canPlace=match.canPlace();
     drag={kind:canPlace&&Math.hypot(p.x-c.x,p.y-c.y)<25?'place':'aim',id:e.pointerId};
     $('table').setPointerCapture(e.pointerId);tableMove(e);
