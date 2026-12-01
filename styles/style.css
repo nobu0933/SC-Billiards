@@ -136,3 +136,9 @@ h1{position:absolute;top:57px;left:0;width:100%;margin:0;text-align:center;font-
 #again{z-index:5}
 .expanded #impact,.expanded #impact-left{z-index:4;transition:transform .28s cubic-bezier(.2,.85,.25,1);transform-origin:center}
 @media(prefers-reduced-motion:reduce){.expanded #impact,.expanded #impact-left{transition:none}}
+
+/* Keep focus changes and mobile gestures from scrolling the transformed stage. */
+html,body{position:fixed;inset:0;width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none;touch-action:none}
+#stage{position:fixed;top:0;left:0;overflow:clip;touch-action:none}
+body:fullscreen{width:100%;height:100%}
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}

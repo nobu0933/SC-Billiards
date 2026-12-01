@@ -68,7 +68,15 @@
   }
   function resize(){
     const zoom=expanded&&!$('game-screen').hidden;
-    viewport=PoolViewLayout.fit(innerWidth,innerHeight,zoom);
+    const visual=window.visualViewport;
+    const rootStyle=getComputedStyle(document.documentElement);
+    const inset=side=>parseFloat(rootStyle.getPropertyValue('--safe-'+side))||0;
+    const left=inset('left'),right=inset('right'),top=inset('top'),bottom=inset('bottom');
+    viewport=PoolViewLayout.fit(Math.max(1,(visual?.width||document.documentElement.clientWidth)-left-right),Math.max(1,(visual?.height||document.documentElement.clientHeight)-top-bottom),zoom,(visual?.offsetLeft||0)+left,(visual?.offsetTop||0)+top);
+    // overflow:hidden allowed focused controls to scroll this oversized element.
+    $('stage').scrollTop=$('stage').scrollLeft=0;
+    document.documentElement.scrollTop=document.documentElement.scrollLeft=0;
+    document.body.scrollTop=document.body.scrollLeft=0;
     ({rotated,scale,offsetX,offsetY}=viewport);
     $('stage').classList.toggle('expanded',zoom);
     renderDensity=Math.max(1,scale*(window.devicePixelRatio||1));
@@ -109,6 +117,9 @@
   }
   function name(turn,raw=false){if(online?.meta)return !raw&&turn===online.seat?'You':turn===0?online.meta.hostName:online.meta.guestName;return turn===0?(match.state.name||'Player'):match.state.mode==='cpu'?'CPU':'Player 2';}
   function start(mode,breaker=0,keepScores=false,networkMatch=null){
+    if(document.activeElement?.closest?.('#game-screen'))document.activeElement.blur();
+    pressedPointers.clear();pendingTableMove=null;
+    for(const id of ['left-set-score','right-set-score'])delete $(id).dataset.layoutKey;
     if(!keepScores)setScores=[0,0];
     awardedWinner=null;resultStarted=0;
     match=networkMatch||new PoolMatch(rule,mode,$('player-name').value||'Player',variant,andreev,samePairReturn);
@@ -533,6 +544,7 @@
     for(const other of document.querySelectorAll('[data-variant]'))other.setAttribute('aria-pressed',other===b);
   };
   for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
+    requestGameFullscreen();
     if(b.dataset.mode==='online'){$('online-lobby').hidden=false;lobbyWaiting(false);syncLobbyLanguage();setText($('online-status'),'');if(lobbyMode==='friend')$('passphrase').focus();return;}start(b.dataset.mode);
   };
   for(const b of document.querySelectorAll('.music'))b.onclick=()=>{
@@ -541,7 +553,13 @@
   for(const b of document.querySelectorAll('.sound'))b.onclick=()=>{
     sound=!sound;audio.setEnabled(sound);for(const other of document.querySelectorAll('.sound')){other.querySelector('img').src='assets/icon/sound-'+(sound?'on':'off')+'.svg';other.setAttribute('aria-pressed',sound);}
   };
+  function requestGameFullscreen(){
+    if(window.matchMedia('(pointer: coarse)').matches&&!document.fullscreenElement){
+      try{const request=document.documentElement.requestFullscreen?.({navigationUI:'hide'});request?.catch(()=>{});}catch(e){/* Fit the visible browser viewport when fullscreen is unavailable. */}
+    }
+  }
   $('expand').onclick=()=>{
+    requestGameFullscreen();
     expanded=!expanded;closeLargeImpact();pressedPointers.clear();$('stage').classList.remove('gesture-active');
     $('expand').querySelector('img').src='assets/icon/'+(expanded?'expand-off':'expand')+'.svg';
     $('expand').setAttribute('aria-pressed',expanded);resize();sync();
@@ -688,7 +706,18 @@
     }
     requestAnimationFrame(frame);
   }
-  window.addEventListener('resize',resize);resize();diagram();sync();
+  let viewportResizePending=false;
+  function queueViewportResize(){
+    if(viewportResizePending)return;viewportResizePending=true;
+    requestAnimationFrame(()=>{viewportResizePending=false;resize();});
+  }
+  window.addEventListener('resize',queueViewportResize);
+  document.addEventListener('fullscreenchange',queueViewportResize);
+  window.visualViewport?.addEventListener('resize',queueViewportResize);
+  window.visualViewport?.addEventListener('scroll',queueViewportResize);
+  for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
+  document.addEventListener('touchmove',e=>{if(e.touches.length>1||!e.target.closest?.('input,textarea'))e.preventDefault();},{passive:false});
+  resize();diagram();sync();
   for(const b of document.querySelectorAll('[data-mode]'))b.disabled=true;
   assets().then(()=>{
     ballRenderer=new PoolBallRenderer($('ball-layer'),textures,colors,error=>{rendererError=error;sync();});

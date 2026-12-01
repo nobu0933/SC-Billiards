@@ -18,3 +18,9 @@ for(const [width,height] of [[844,390],[390,844],[1920,1080],[768,1024]]){
 test('returning to the title restores the complete 1080×720 view',()=>{
  const l=PoolViewLayout.fit(390,844,false);assert.deepEqual(l.view,{x:0,y:0,width:1080,height:720});
 });
+test('browser viewport offsets and notch insets preserve the touch coordinates',()=>{
+ const l=PoolViewLayout.fit(750,369,true,47,12);
+ const corner=PoolViewLayout.point(l,l.offsetX,l.offsetY);
+ near(corner.x,93);near(corner.y,85);
+ assert.ok(l.offsetX>=47&&l.offsetY>=12);
+});
