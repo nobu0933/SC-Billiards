@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>A: soft halo</title>
-  <defs><filter id="bloom" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.4"/></filter></defs>
-  <circle cx="32" cy="32" r="23" fill="none" stroke="#b9fcf3" stroke-width="9" opacity=".55" filter="url(#bloom)"/>
-  <circle cx="32" cy="32" r="21" fill="none" stroke="#80e8e1" stroke-width="2.7" opacity=".9"/>
-  <circle cx="32" cy="32" r="25" fill="none" stroke="#dcfff5" stroke-width="1" opacity=".75"/>
-</svg>

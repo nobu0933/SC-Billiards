@@ -53,3 +53,18 @@ test('expanded action rows respect actual text-button widths and uniform gaps ar
   assert.ok(positions[0]>=300,'buttons overlap the mode label');
  }
 });
+test('expanded touch zones separate both power controls and spin controls from table aiming',()=>{
+ const target=(x,y)=>PoolViewLayout.expandedTouchTarget({x,y});
+ assert.equal(target(140,180),'impact-left');assert.equal(target(936,180),'impact');
+ assert.equal(target(140,300),'power-left');assert.equal(target(936,300),'power');
+ assert.equal(target(115,216),null);assert.equal(target(960,216),null);
+ assert.equal(target(154,300),null);assert.equal(target(926,300),null);
+ assert.equal(target(300,300),'table');assert.equal(target(540,100),null);
+ for(const [width,height] of [[844,390],[390,844]]){
+  const l=PoolViewLayout.fit(width,height,true),v=l.view;
+  const x=140,y=300;
+  const sx=l.rotated?l.offsetX+(v.height-y+v.y)*l.scale:l.offsetX+(x-v.x)*l.scale;
+  const sy=l.rotated?l.offsetY+(x-v.x)*l.scale:l.offsetY+(y-v.y)*l.scale;
+  assert.equal(PoolViewLayout.expandedTouchTarget(PoolViewLayout.point(l,sx,sy)),'power-left');
+ }
+});

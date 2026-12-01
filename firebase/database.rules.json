@@ -122,6 +122,24 @@
             ".write": "auth != null && auth.uid === $uid && (root.child('rooms').child($room).child('meta/host').val() === auth.uid || root.child('rooms').child($room).child('meta/guest').val() === auth.uid)",
             ".validate": "newData.isString() && newData.val().length <= 500"
           }
+        },
+        "stamps": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('rooms').child($room).child('meta/host').val() === auth.uid || root.child('rooms').child($room).child('meta/guest').val() === auth.uid) && root.child('rooms').child($room).child('presence').child(auth.uid).child('left').val() !== true && newData.exists() && (!data.exists() || newData.child('time').val() >= data.child('time').val() + 650)",
+            ".validate": "newData.hasChildren(['seq','kind','time'])",
+            "seq": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && (!data.exists() || newData.val() > data.val())"
+            },
+            "kind": {
+              ".validate": "newData.isString() && newData.val().matches(/^(laugh|tears|angry|baby|clap|think)$/)"
+            },
+            "time": {
+              ".validate": "newData.isNumber() && newData.val() >= now - 10000 && newData.val() <= now + 1000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         }
       }
     }

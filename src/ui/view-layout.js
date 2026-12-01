@@ -29,5 +29,14 @@
     }
     return positions;
   }
-  root.PoolViewLayout={fit,point,relativeImpact,actions};
+  function expandedTouchTarget({x,y}){
+    const side=x>=93&&x<=149?'left':x>=931&&x<=987?'right':null;
+    if(side){
+      if(y>=154&&y<=210)return side==='left'?'impact-left':'impact';
+      if(y>=222&&y<=522)return side==='left'?'power-left':'power';
+      return null;
+    }
+    return x>=159&&x<=921&&y>=145&&y<=528?'table':null;
+  }
+  root.PoolViewLayout={fit,point,relativeImpact,actions,expandedTouchTarget};
 })(globalThis);

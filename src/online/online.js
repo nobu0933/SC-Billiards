@@ -1,10 +1,15 @@
 /* Firebase transport is loaded only when ONLINE is selected. */
 (function(root){
-  const fields=['state','initialState','phase','angle','impact','message','deadline','shotSeconds','aimOffset','breaker','before','pendingPower','pendingImpactY','strikeTime','breakAlertUntil','networkExit','networkShot'];
+  const fields=['state','initialState','phase','angle','impact','message','deadline','shotSeconds','aimOffset','breaker','before','pendingPower','pendingImpactY','strikeTime','breakAlertUntil','networkExit','networkShot','onlineStartAt'];
   const pack=m=>JSON.stringify(Object.fromEntries(fields.filter(k=>m[k]!==undefined).map(k=>[k,m[k]])));
   function unpack(m,json){Object.assign(m,JSON.parse(json));m.accumulator=0;m.pocketEffects=[];}
   const cleanName=s=>String(s||'Player').replace(/[^a-z0-9]/gi,'').slice(0,10)||'Player';
   class Online {
+    static async lobbyPath(phrase,rule){
+      const normalized=phrase.normalize('NFKC').trim();
+      const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('SCB-v3:super:'+rule+':'+(normalized||'random')));
+      return 'lobbies/'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+    }
     constructor(callbacks){this.cb=callbacks;this.stops=[];this.closed=false;this.seq=0;this.version=0;this.round=0;this.scores=[0,0];this.ready=[false,false];this.lastSeen=Date.now();this.pending=false;this.idle=[0,0];this.activity=[0,0];}
     async connect(phrase,settings){
       this.waitTimer=setTimeout(()=>{if(!this.started){this.cb.error(Error('wait-timeout'));this.leave();}},30000);
@@ -16,9 +21,8 @@
       this.d=d;this.auth=a.getAuth(app.getApps()[0]||app.initializeApp(root.PoolFirebaseConfig));
       await a.setPersistence(this.auth,a.inMemoryPersistence);
       const user=(await a.signInAnonymously(this.auth)).user;this.uid=user.uid;this.a=a;
-      this.db=d.getDatabase();this.settings=settings;this.playerName=cleanName(settings.name);
-      const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('SCB-v2:'+(normalized||'random')));
-      this.lobby='lobbies/'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+      this.db=d.getDatabase();this.settings={...settings,variant:'super'};this.playerName=cleanName(settings.name);
+      this.lobby=await Online.lobbyPath(normalized,settings.rule);
       this.stops.push(d.onValue(d.ref(this.db,'.info/serverTimeOffset'),s=>{this.offset=s.val()||0;}));
       if(this.closed){await a.deleteUser(user);return;}
       await this.findRoom();
@@ -35,7 +39,7 @@
             const known=(await d.get(this.ref(path+'/meta'))).val();
             const joined=await d.runTransaction(this.ref(path+'/meta'),meta=>{
               meta=meta||known;
-              if(!meta||meta.guest||meta.expires<this.now())return;
+              if(!meta||meta.guest||meta.expires<this.now()||meta.rule!==this.settings.rule||meta.variant!==this.settings.variant)return;
               return {...meta,guest:this.uid,guestName:this.playerName};
             },{applyLocally:false});
             if(joined.committed){this.room=path;this.seat=1;this.meta=joined.snapshot.val();return this.watch();}
@@ -60,14 +64,15 @@
     }
     watch(){
       if(this.closed){this.leave();return;}
-      const d=this.d,fail=e=>this.cb.error(e);
+      const d=this.d,fail=e=>{if(!this.closed&&!this.peerLeft&&!this.retired)this.cb.error(e);};
       this.cb.status('waiting');
       this.stops.push(d.onValue(this.ref(this.room+'/meta'),snap=>{
         this.meta=snap.val();if(!this.meta)return;
-        if(this.meta.guest&&!this.started){clearTimeout(this.waitTimer);this.started=true;this.lastSeen=this.now();if(this.seat===0){this.releaseLobby().catch(fail);this.newSet(crypto.getRandomValues(new Uint32Array(1))[0]%2);}}
+        if(this.meta.guest&&!this.started){clearTimeout(this.waitTimer);this.started=true;this.lastSeen=this.now();this.announceOpponent();if(this.seat===0){this.releaseLobby().catch(fail);this.newSet(crypto.getRandomValues(new Uint32Array(1))[0]%2,true);}}
       },fail));
       this.stops.push(d.onValue(this.ref(this.room+'/frame'),snap=>{if(this.seat===1&&snap.exists()){try{this.receive(snap.val());}catch(e){fail(e);}}},fail));
       this.stops.push(d.onValue(this.ref(this.room+'/requests'),snap=>{if(this.seat===0)this.requests(snap.val()||{});},fail));
+      this.stops.push(d.onValue(this.ref(this.room+'/stamps'),snap=>this.receiveStamps(snap.val()||{}),fail));
       this.stops.push(d.onValue(this.ref(this.room+'/presence'),snap=>{
         const other=this.meta&&(this.seat===0?this.meta.guest:this.meta.host),p=snap.val()?.[other];
         const peer=1-this.seat;
@@ -95,14 +100,24 @@
         }catch(e){fail(e);}
       };beat();this.heartbeat=setInterval(beat,5000);
     }
-    newSet(breaker){
+    announceOpponent(){
+      if(this.foundAt!==undefined)return;
+      this.foundAt=this.now();this.cb.status('found');
+    }
+    newSet(breaker,intro=false){
       if(this.live?.state.winner!==null&&this.live)this.scores[this.live.state.winner]++;
       this.live=new PoolMatch(this.meta.rule,'online',this.meta.hostName,this.meta.variant);
       this.live.state.turn=breaker;this.live.breaker=breaker;this.live.deadline=this.now()+60000;this.live.aim();
+      if(intro){this.live.onlineStartAt=this.now()+2200;this.live.deadline=this.live.onlineStartAt+60000;}
       this.round++;this.idle=[0,0];this.clockAt=this.now();this.clockTurn=breaker;this.resultAt=null;this.retired=false;this.ready=[false,false];this.lastRequest={};this.replay=null;
       this.install();this.publish();
     }
     install(){
+      clearTimeout(this.introTimer);
+      if(this.closed||this.peerLeft||this.retired)return;
+      const until=this.round===1?Math.max(this.live.onlineStartAt||0,this.foundAt!==undefined?this.foundAt+2000:0):0;
+      const delay=until-this.now();
+      if(delay>0){this.introTimer=setTimeout(()=>this.install(),delay);return;}
       const m=this.live;
       m.onlinePassive=this.seat!==0;
       m.localSeat=this.seat;
@@ -126,6 +141,7 @@
       this.predictedSeq=undefined;this.live.onlinePassive=true;this.live.localSeat=this.seat;
       const shot=JSON.parse(frame.shot);this.live.history=shot?[shot]:[];
       this.round=frame.round;this.scores=frame.scores;
+      if(isNew&&frame.round===1&&next.onlineStartAt)this.announceOpponent();
       if(isNew){this.idle=[0,0];this.clockAt=this.now();this.clockTurn=this.live.state.turn;this.resultAt=null;this.ready=[false,false];this.replay=null;this.install();}
       if(frame.closed){
         const exit=this.live.networkExit;
@@ -137,9 +153,27 @@
       if(!this.presence||this.closed)return;
       await this.d.set(this.presence,{time:this.d.serverTimestamp(),activity:this.activity[this.seat]||0,readyRound:this.ready[this.seat]?this.round:0,left:!!this.retired});
     }
+    receiveStamps(values){
+      this.seenStamps??={};
+      for(const uid of [this.meta?.host,this.meta?.guest]){
+        const stamp=values[uid];
+        if(!stamp||!Number.isInteger(stamp.seq)||stamp.seq<=(this.seenStamps[uid]||0))continue;
+        this.seenStamps[uid]=stamp.seq;
+        if(!/^(laugh|tears|angry|baby|clap|think)$/.test(stamp.kind)||Math.abs(this.now()-stamp.time)>6000)continue;
+        this.cb.stamp?.(stamp.kind);
+      }
+    }
+    sendStamp(kind){
+      if(this.closed||this.retired||this.peerLeft||!this.live||this.stampWriting||!/^(laugh|tears|angry|baby|clap|think)$/.test(kind))return false;
+      const now=this.now();if(now-Math.max(this.lastStampAt||0,this.stampAckAt||0)<750)return false;
+      this.lastStampAt=now;this.stampWriting=true;
+      const value={seq:(this.stampSeq=(this.stampSeq||0)+1),kind,time:this.d.serverTimestamp()};
+      this.d.set(this.ref(this.room+'/stamps/'+this.uid),value).then(()=>{this.stampAckAt=this.now();}).catch(e=>this.cb.error(e)).finally(()=>{this.stampWriting=false;});
+      return true;
+    }
     peerExit(reason='left'){
       if(this.peerLeft)return;
-      this.peerLeft=true;this.replay=null;
+      clearTimeout(this.introTimer);this.peerLeft=true;this.replay=null;
       if(this.live){this.live.networkExit={seat:1-this.seat,reason};if(this.live.state.winner===null)this.live.state.winner=this.seat;this.live.phase='ended';this.live.message='ended';}
       if(this.seat===0)this.publish();
       if(!this.retired)this.cb.status('left');
@@ -191,7 +225,7 @@
       this.lastPreview=value;this.previewWriting=true;
       this.d.set(this.ref(this.room+'/preview/'+this.uid),value).catch(e=>{this.lastPreview=null;this.cb.error(e);}).finally(()=>{this.previewWriting=false;});
     }
-    canControl(){return !this.closed&&!this.peerLeft&&!this.pending&&!this.replay&&this.live?.state.turn===this.seat&&['aiming','placing'].includes(this.live.phase);}
+    canControl(){return this.now()>=(this.live?.onlineStartAt||0)&&!this.closed&&!this.peerLeft&&!this.pending&&!this.replay&&this.live?.state.turn===this.seat&&['aiming','placing'].includes(this.live.phase);}
     shoot(power){
       if(!this.canControl())return;
       const m=this.live,c=m.state.balls[0];
@@ -238,6 +272,8 @@
     }
     tick(dt){
       if(!this.live||this.closed)return;
+      const introUntil=this.round===1?Math.max(this.live.onlineStartAt||0,this.foundAt!==undefined?this.foundAt+2000:0):0;
+      if(this.now()<introUntil){this.clockAt=this.now();return;}
       const before=this.live.phase;if(!this.peerLeft&&!this.retired)this.live.update(dt,this.now());
       if(!['aiming','placing'].includes(this.live.phase)||this.live.state.turn===this.seat){this.previewTween=null;this.live.previewPower=0;}
       if(this.seat===0&&this.live.phase!==before&&this.live.phase!=='moving')this.publish();
@@ -262,7 +298,7 @@
       if(this.replay){this.replay.deadline=this.live.deadline;this.replay.advanceReplay(dt,this.now());if(!this.replay.replay){this.replay=null;this.previewTween=null;}}
     }
     async leave(){
-      if(this.closed)return;this.closed=true;clearTimeout(this.waitTimer);clearInterval(this.heartbeat);
+      if(this.closed)return;this.closed=true;clearTimeout(this.introTimer);clearTimeout(this.waitTimer);clearInterval(this.heartbeat);
       for(const stop of this.stops)stop();this.stops=[];
       try{
         if(this.room){

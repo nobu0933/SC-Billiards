@@ -7,6 +7,62 @@ function pair(){
  host.publish=function(){this.version++;guest.receive({v:this.version,round:this.round,scores:this.scores,body:PoolOnlineCodec.pack(this.live),shot:JSON.stringify(this.live.history.at(-1)||null)});};
  host.newSet(0);return {host,guest};
 }
+test('matchmaking separates rules for both random matches and identical friend passwords',async()=>{
+ assert.notEqual(await PoolOnline.lobbyPath('',8),await PoolOnline.lobbyPath('',9));
+ assert.notEqual(await PoolOnline.lobbyPath('0123',8),await PoolOnline.lobbyPath('0123',9));
+ assert.equal(await PoolOnline.lobbyPath('0123',8),await PoolOnline.lobbyPath('0123',8));
+ assert.notEqual(await PoolOnline.lobbyPath('0123',8),await PoolOnline.lobbyPath('123',8));
+});
+test('stamps display once for each participant, without replaying stale events or arbitrary kinds',()=>{
+ const messages=[],session=new PoolOnline({stamp:kind=>messages.push(kind)});
+ session.meta={host:'host',guest:'guest'};session.now=()=>100000;
+ const events={host:{kind:'laugh',seq:1,time:100000},guest:{kind:'think',seq:1,time:100000}};
+ session.receiveStamps(events);session.receiveStamps(events);
+ assert.deepEqual(messages,['laugh','think']);
+ session.receiveStamps({host:{kind:'unknown',seq:2,time:100000},guest:{kind:'angry',seq:2,time:1000}});
+ assert.deepEqual(messages,['laugh','think']);
+});
+test('stamps use a dedicated small write and throttle rapid repeated taps',async()=>{
+ const {host}=pair();let now=100000;host.now=()=>now;host.uid='host';host.ref=p=>p;
+ const sent=[];host.d={serverTimestamp:()=>100000,set:(path,value)=>{sent.push({path,value});return Promise.resolve();}};
+ assert.equal(host.sendStamp('clap'),true);assert.equal(host.sendStamp('baby'),false);
+ await new Promise(r=>setImmediate(r));now+=750;
+ assert.equal(host.sendStamp('baby'),true);assert.equal(sent.length,2);
+ assert.ok(sent[0].path.endsWith('/stamps/host'));assert.equal(sent[1].value.seq,2);
+ assert.equal(host.sendStamp('invalid'),false);
+});
+test('stamp cooldown begins after server acknowledgement when the connection is slow',async()=>{
+ const {host}=pair();let now=100000,finish;
+ host.now=()=>now;host.uid='host';host.ref=p=>p;
+ host.d={serverTimestamp:()=>now,set:()=>new Promise(resolve=>finish=resolve)};
+ assert.equal(host.sendStamp('laugh'),true);now+=1500;
+ assert.equal(host.sendStamp('baby'),false);finish();await new Promise(r=>setImmediate(r));
+ now+=749;assert.equal(host.sendStamp('baby'),false);
+ now++;assert.equal(host.sendStamp('baby'),true);finish();
+});
+test('the opponent introduction lasts at least two seconds without consuming the shot timer',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let now=100000,starts=0;const status=[];
+ const host=new PoolOnline({start(){starts++;},status:v=>status.push(v),error(e){throw e;}});
+ Object.assign(host,{seat:0,meta:{rule:9,variant:'super',hostName:'Host',guestName:'Guest'},now:()=>now,publish(){}});
+ host.announceOpponent();host.newSet(0,true);
+ assert.deepEqual(status,['found']);assert.equal(starts,0);assert.equal(host.canControl(),false);
+ now+=1999;t.mock.timers.tick(1999);host.tick(1.999);
+ assert.equal(starts,0);assert.equal(host.idle[0],0);assert.equal(host.live.phase,'placing');
+ now+=201;t.mock.timers.tick(201);
+ assert.equal(starts,1);assert.equal(host.canControl(),true);assert.equal(host.live.remaining(now),60);
+});
+test('a late recipient still gets two seconds to see the opponent before the game screen starts',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let now=100000,starts=0;
+ const guest=new PoolOnline({start(){starts++;},status(){},error(e){throw e;}});
+ Object.assign(guest,{seat:1,meta:{rule:9,variant:'super',hostName:'Host',guestName:'Guest'},now:()=>now});
+ const live=new PoolMatch(9,'online','Host','super');live.onlineStartAt=now+500;
+ guest.receive({v:1,round:1,scores:[0,0],body:PoolOnlineCodec.pack(live),shot:'null',closed:false});
+ now+=500;t.mock.timers.tick(500);assert.equal(starts,0);
+ now+=1499;t.mock.timers.tick(1499);assert.equal(starts,0);
+ now++;t.mock.timers.tick(1);assert.equal(starts,1);
+});
 test('online shot replicates before-state, power and impact; passive peer cannot time out',()=>{
  const {host,guest}=pair();host.live.state.break=false;host.live.phase='aiming';host.live.state.ballInHand=false;
  const c=host.live.state.balls[0];host.command(0,{type:'shot',seq:1,round:1,angle:.2,power:.4,impactY:.3,x:c.x,y:c.y});

@@ -34,3 +34,12 @@ __pycache__/
 /firebase-debug.log*
 /database-debug.log*
 /ui-debug.log*
+
+# Local dependencies, Firebase cache/exports, and operating-system metadata
+/node_modules/
+/.firebase/
+/firebase-export-*/
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini

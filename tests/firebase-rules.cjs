@@ -30,6 +30,14 @@ test('room membership, private state, lobby isolation and concurrent claims',asy
  await assertSucceeds(set(ref(guest,path+'/preview/'+result.guest),JSON.stringify({round:1,angle:.2,x:300,y:300,impact:{x:0,y:0}})));
  await assertFails(set(ref(guest,path+'/preview/host'),'{}'));
  await assertFails(set(ref(outsider,path+'/preview/'+result.guest),'{}'));
+ const stamp={seq:1,kind:'laugh',time:Date.now()};
+ await assertSucceeds(set(ref(guest,path+'/stamps/'+result.guest),stamp));
+ await assertFails(set(ref(guest,path+'/stamps/'+result.guest),{...stamp,seq:2,time:stamp.time+1}));
+ await assertFails(set(ref(guest,path+'/stamps/host'),stamp));
+ await assertFails(set(ref(outsider,path+'/stamps/'+result.guest),stamp));
+ await assertFails(get(ref(outsider,path+'/stamps')));
+ await assertFails(set(ref(host,path+'/stamps/host'),{...stamp,kind:'arbitrary-url'}));
+ await assertSucceeds(set(ref(host,path+'/stamps/host'),{seq:1,kind:'think',time:Date.now()}));
  await assertFails(set(ref(guest,path+'/requests/'+result.guest),'x'.repeat(1001)));
  await assertSucceeds(set(ref(host,'lobbies/'+hash),null));
 });

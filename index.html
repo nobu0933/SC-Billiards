@@ -16,6 +16,7 @@
 <script defer src="src/online/config.js"></script>
 <script defer src="src/online/online.js"></script>
 <script defer src="src/ui/view-layout.js"></script>
+<script defer src="src/ui/inspection.js"></script>
 <script defer src="src/ui/game.js"></script>
 </head>
 <body>
@@ -26,7 +27,6 @@
 <div class="title-actions"><button class="icon sound" aria-label="Sound effects" aria-pressed="true"><img src="assets/icon/sound-on.svg" alt=""></button><button class="icon music" aria-label="BGM" aria-pressed="true"><img src="assets/icon/bgm-on.svg" alt=""></button><div class="segments"><button id="english" aria-pressed="true">English</button><button id="japanese" aria-pressed="false">日本語</button></div></div>
 <canvas id="diagram" width="360" height="180" aria-label="Rack preview"></canvas>
 <div class="segments rule-select"><button data-rule="8" aria-pressed="true">8–Ball</button><button data-rule="9" aria-pressed="false">9–Ball</button></div>
-<div class="segments variant-select"><button data-variant="normal" aria-pressed="false">NORMAL</button><button data-variant="super" aria-pressed="true">SUPER</button></div>
 <div class="modes"><button data-mode="cpu">VS CPU</button><button data-mode="local">LOCAL</button><button data-mode="online">ONLINE</button><button data-mode="practice">PRACTICE</button></div>
 <p id="title-message" role="status"></p>
 </section>
@@ -55,8 +55,9 @@
 <div id="remaining"><span id="low-owner"></span><div id="balls"></div><span id="high-owner"></span></div>
 <p id="message" role="status" aria-live="polite"></p>
 <button id="again" hidden></button>
+<button id="stamp-toggle" aria-label="Stamps" aria-expanded="false" hidden></button><div id="stamp-menu" role="group" aria-label="Stamps" hidden></div><div id="stamp-effects" aria-hidden="true"></div>
 </section>
-<div id="online-lobby" hidden><form class="dialog" id="online-form"><p id="online-heading">Online match</p><div id="match-select" class="segments"><button id="match-random" type="button" aria-pressed="true">Random match</button><button id="match-friend" type="button" aria-pressed="false">Friend match</button></div><p id="online-wait-mode" hidden></p><p id="online-instructions" hidden></p><input id="passphrase" hidden type="text" inputmode="numeric" pattern="[0-9]{0,4}" maxlength="4" autocomplete="off" placeholder="Enter up to 4 digits" aria-label="Match password"><p id="online-password" hidden></p><p id="online-status" role="status"></p><button id="online-join" type="submit">Join</button><button id="online-cancel" type="button">Cancel</button></form></div>
+<div id="online-lobby" hidden><form class="dialog" id="online-form"><p id="online-heading">Online match</p><p id="online-rule"></p><div id="match-select" class="segments"><button id="match-random" type="button" aria-pressed="true">Random match</button><button id="match-friend" type="button" aria-pressed="false">Friend match</button></div><p id="online-wait-mode" hidden></p><p id="online-instructions" hidden></p><input id="passphrase" hidden type="text" inputmode="numeric" pattern="[0-9]{0,4}" maxlength="4" autocomplete="off" placeholder="Enter up to 4 digits" aria-label="Match password"><p id="online-password" hidden></p><p id="online-status" role="status"></p><p id="online-opponent" hidden></p><button id="online-join" type="submit">Join</button><button id="online-cancel" type="button">Cancel</button></form></div>
 <div id="idle-modal" hidden><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="idle-question"><p id="idle-question"></p><button id="idle-exit">退出</button></div></div>
 <div id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="question"><p id="question"></p><button id="cancel"></button><button id="confirm"></button></div></div>
 </main>
