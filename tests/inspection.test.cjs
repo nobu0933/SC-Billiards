@@ -21,3 +21,16 @@ test('a number stays selectable if another electron or Cooper with that number r
  assert.equal(I.remaining(balls,8),true);balls[1].sunk=true;assert.equal(I.remaining(balls,8),false);
  assert.equal(I.remaining(balls,12),true);assert.equal(I.remaining(balls,15),false);
 });
+test('a sunk tray item selects only an immediately adjacent remaining number, preferring the closer side',()=>{
+ const ids=[1,2,3,4,5],balls=ids.map(id=>({id,sunk:id===3}));
+ assert.equal(I.trayChoice(balls,ids,2,[30,12,0,8,30]),3);
+ assert.equal(I.trayChoice(balls,ids,2,[30,8,0,12,30]),1);
+ balls[1].sunk=true;assert.equal(I.trayChoice(balls,ids,2),3);
+ balls[3].sunk=true;assert.equal(I.trayChoice(balls,ids,2),-1);
+ assert.equal(I.trayChoice(balls,ids,0),0);
+});
+test('tray fallback does not wrap at an edge and accepts a neighbor still present in a Cooper pair',()=>{
+ const balls=[{id:1,sunk:true},{id:2,kind:'cooper',ids:[2,12]}];
+ assert.equal(I.trayChoice(balls,[1,2,3],0),1);
+ assert.equal(I.trayChoice(balls,[15,1],1),-1);
+});

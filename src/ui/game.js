@@ -640,6 +640,12 @@
         return distance(a)-distance(b);
       })[0];
     }
+    if(expanded&&image&&!PoolInspection.remaining(match.state.balls,Number(image.dataset.id))){
+      const images=[...image.parentElement.querySelectorAll('img')];
+      const distances=images.map(img=>{const r=img.getBoundingClientRect();return Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);});
+      const selected=PoolInspection.trayChoice(match.state.balls,images.map(img=>Number(img.dataset.id)),images.indexOf(image),distances);
+      image=selected<0?null:images[selected];
+    }
     touchInspection=image&&PoolInspection.remaining(match.state.balls,Number(image.dataset.id))
       ?{source:'tray',id:Number(image.dataset.id),element:image}:null;
     hoverPoint=null;hoveredNumber=null;updateGestureVisibility();

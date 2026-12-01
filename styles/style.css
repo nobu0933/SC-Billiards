@@ -181,7 +181,8 @@ body:fullscreen{width:100%;height:100%}
 #stamp-menu img{width:100%;height:100%;filter:brightness(0) invert(1);pointer-events:none}
 #stamp-effects{position:absolute;inset:0;pointer-events:none;z-index:4}
 .floating-stamp{position:absolute;width:56px;height:56px;filter:brightness(0) invert(1);animation:stamp-rise 2.8s ease-out both;pointer-events:none}
-.expanded #stamp-toggle{left:861px;top:551px;width:30px;height:30px}
+.expanded #stamp-toggle{left:853px;top:543px;width:46px;height:46px}
+.expanded #stamp-toggle:before{inset:8px}
 .expanded #stamp-menu{left:531px;top:465px}
 .expanded.gesture-active #stamp-toggle,.expanded.gesture-active #stamp-menu,.expanded.gesture-active #stamp-effects{visibility:hidden}
 @keyframes stamp-rise{0%{opacity:1;transform:translate(0,0)}25%{transform:translate(var(--sway),-40px)}50%{opacity:.8;transform:translate(calc(-1 * var(--sway)),-80px)}75%{transform:translate(var(--sway),-120px)}100%{opacity:0;transform:translate(0,-160px)}}
