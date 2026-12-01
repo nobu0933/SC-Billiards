@@ -1,6 +1,6 @@
 /* Firebase transport is loaded only when ONLINE is selected. */
 (function(root){
-  const fields=['state','initialState','phase','angle','impact','message','deadline','shotSeconds','aimOffset','breaker','before','pendingPower','pendingImpactY','strikeTime','breakAlertUntil','networkExit'];
+  const fields=['state','initialState','phase','angle','impact','message','deadline','shotSeconds','aimOffset','breaker','before','pendingPower','pendingImpactY','strikeTime','breakAlertUntil','networkExit','networkShot'];
   const pack=m=>JSON.stringify(Object.fromEntries(fields.filter(k=>m[k]!==undefined).map(k=>[k,m[k]])));
   function unpack(m,json){Object.assign(m,JSON.parse(json));m.accumulator=0;m.pocketEffects=[];}
   const cleanName=s=>String(s||'Player').replace(/[^a-z0-9]/gi,'').slice(0,10)||'Player';
@@ -121,7 +121,9 @@
       const isNew=this.round!==frame.round;
       if(!this.live||isNew)this.live=new PoolMatch(next.state.rule,'online',next.state.name,next.state.variant);
       this.previewTween=null;
-      unpack(this.live,frame.body);this.live.onlinePassive=true;this.live.localSeat=this.seat;
+      const predicted=next.phase==='striking'&&this.predictedSeq!==undefined&&next.networkShot?.seat===this.seat&&next.networkShot.seq===this.predictedSeq;
+      if(!predicted){Object.assign(this.live,next);this.live.accumulator=0;this.live.pocketEffects=[];}
+      this.predictedSeq=undefined;this.live.onlinePassive=true;this.live.localSeat=this.seat;
       const shot=JSON.parse(frame.shot);this.live.history=shot?[shot]:[];
       this.round=frame.round;this.scores=frame.scores;
       if(isNew){this.idle=[0,0];this.clockAt=this.now();this.clockTurn=this.live.state.turn;this.resultAt=null;this.ready=[false,false];this.replay=null;this.install();}
@@ -193,7 +195,12 @@
     shoot(power){
       if(!this.canControl())return;
       const m=this.live,c=m.state.balls[0];
-      this.send({type:'shot',angle:m.angle,power,impactY:m.impact.y,x:c.x,y:c.y});
+      const command={type:'shot',angle:m.angle,power,impactY:m.impact.y,x:c.x,y:c.y};
+      if(this.seat===1){
+        this.predictedSeq=this.seq+1;
+        m.shoot(power,this.now());
+      }
+      this.send(command);
     }
     send(command){
       if(this.closed)return;
@@ -216,7 +223,7 @@
       const m=this.live,ball=m.state.balls[0];
       if(m.state.ballInHand){if(!m.place(c.x,c.y))return;}
       else if(Math.hypot(ball.x-c.x,ball.y-c.y)>.01)return;
-      m.angle=c.angle;m.impact={x:0,y:c.impactY};m.shoot(c.power,this.now());this.publish();
+      m.networkShot={seat,seq:c.seq};m.angle=c.angle;m.impact={x:0,y:c.impactY};m.shoot(c.power,this.now());this.publish();
     }
     forfeit(seat,leaving=false){
       if(!this.live)return;
@@ -224,7 +231,7 @@
       if(leaving)this.peerLeft=true;this.publish();
     }
     toggleReplay(){
-      if(this.replay){this.replay.toggleReplay();return;}
+      if(this.replay){this.replay=null;this.previewTween=null;return;}
       if(!this.live?.canReplay()||this.live.phase==='online-wait')return;
       const m=new PoolMatch(this.live.state.rule,'online',this.live.state.name,this.live.state.variant);
       unpack(m,pack(this.live));m.history=structuredClone(this.live.history);m.startReplay(this.now());this.replay=m;this.previewTween=null;

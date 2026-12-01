@@ -71,3 +71,68 @@ h1{position:absolute;top:57px;left:0;width:100%;margin:0;text-align:center;font-
 
 #set-result.online-result #set-heading{margin-bottom:20px}
 #set-result.online-result .set-number{height:88px;font-size:72px;line-height:88px}
+
+/* Game gestures must not start browser text selection or the iOS callout. */
+#stage,#stage *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#stage input,#stage textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#stage img{-webkit-user-drag:none}
+
+#match-select{justify-content:center;margin:0 0 24px}
+#online-form #match-select button{margin:0;min-width:0;width:50%;font-size:20px;padding:0 12px;background:#e6ccb5}
+#online-form #match-select button[aria-pressed=true]{background:#bfae9b}
+
+.title-actions{gap:10px}
+.title-actions>.segments{margin-left:10px}
+#online-form{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:32px 44px 94px 58px 44px;gap:10px;height:360px;padding:24px 30px;background:#688400;color:#fff}
+#online-heading{grid-area:1/1/2/3;margin:0;line-height:32px}
+#match-select{grid-area:2/1/3/3;margin:0;align-self:start}
+#online-instructions{grid-area:3/1/4/3;align-self:center;margin:0;line-height:1.5}
+#online-form.friend-mode #online-instructions{align-self:start;padding-top:4px}
+#passphrase{grid-area:3/1/4/3;align-self:end;margin:0 auto}
+#online-password{grid-area:3/1/4/3;align-self:center;margin:0}
+#online-status{grid-area:4/1/5/3;align-self:center;margin:0;font-size:17px;line-height:1.4}
+#online-form>#online-join,#online-form>#online-cancel{grid-row:5;justify-self:center;margin:0;min-width:130px;padding:8px 16px;background:#e3ccb4}
+#online-join{grid-column:1}#online-cancel{grid-column:2}
+#passphrase{color:#171b18}#passphrase::placeholder{color:#70685f;opacity:1}
+
+#online-wait-mode{grid-area:2/1/3/3;align-self:center;margin:0;font-size:32px}
+#online-form.friend-mode #online-wait-mode{grid-area:3/1/4/3;line-height:40px;transform:translateY(-26px)}
+#online-form.friend-mode #online-password{min-height:44px;line-height:44px;transform:translateY(24px)}
+
+/* Expanded table view uses the existing physics coordinates, cropped to the wooden frame. */
+#power-left,#impact-left,.expanded-remaining{display:none}
+#stage.expanded{clip-path:inset(85px 93px 131px 93px)}
+.expanded .game-actions{display:block;inset:85px 0 auto 0;height:44px}
+.expanded .game-actions>button{position:absolute;top:2px;border:1px solid #1e2a22}
+.expanded #mode-label{left:196px;top:96px;font-size:20px;color:#45473d}
+.expanded #power-label,.expanded #remaining{display:none}
+.expanded #power,.expanded #power-left{display:block;position:absolute;top:207px;width:34px;height:305px;padding:0;background:transparent;box-shadow:none;transform:none;touch-action:none}
+.expanded #power{left:948px}.expanded #power-left{left:98px}
+.expanded #power-art,.expanded #power-art-left{width:34px;height:305px;pointer-events:none}
+#impact-left{position:absolute;width:44px;height:44px;padding:0;border-radius:50%;background:#fff;box-shadow:inset 0 -6px #72b0a9;overflow:hidden;touch-action:none}
+#impact-left::before,#impact-left::after{content:"";position:absolute;background:#7b968d;pointer-events:none}
+#impact-left::before{left:21px;top:0;width:1px;height:40px}#impact-left::after{left:0;top:21px;width:44px;height:1px}
+#impact-left .impact-dot{position:absolute;width:9px;height:9px;border-radius:50%;background:#d43d47;border:1px solid #fff;transform:translate(-50%,-50%);pointer-events:none;z-index:1}
+.expanded #impact,.expanded #impact-left{display:block;top:164px;z-index:2;touch-action:none}
+.expanded #impact{left:943px}.expanded #impact-left{left:93px}
+.expanded #impact.large-impact{transform:translate(-146px,24px) scale(5);z-index:4}
+.expanded #impact-left.large-impact{transform:translate(146px,24px) scale(5);z-index:4}
+.expanded .player{top:438px;min-width:176px;height:43px;padding:8px 16px;gap:12px;font-size:21px;pointer-events:none}
+.expanded #left-player{left:216px}.expanded #right-player{right:190px}
+.expanded .player .clock{font-size:19px}.expanded .you-tag{top:2px;left:16px;font-size:9px}
+.expanded .player.active:before{background:#597571}
+.expanded .live-set-score{top:438px;font-size:27px;line-height:43px}
+.expanded #message{top:508px;left:230px;width:620px;font-size:18px}
+.expanded .expanded-remaining{display:flex;position:absolute;top:554px;align-items:center;gap:12px;font-size:16px;white-space:nowrap}
+.expanded #expanded-remaining-left{right:585px}.expanded #expanded-remaining-right{left:585px}
+.expanded .ball-tray{display:flex;gap:1px;padding:7px;background:#597571;border-top:3px solid #3a594a;border-radius:4px}
+.expanded .ball-tray img{width:16px;height:16px;cursor:default}.expanded .ball-tray img.sunk{opacity:.24}
+.expanded .expanded-remaining .owner{max-width:140px;overflow:hidden;text-overflow:ellipsis;color:#1e2a22}
+.expanded.gesture-active .game-actions,.expanded.gesture-active #mode-label,.expanded.gesture-active .player,.expanded.gesture-active .live-set-score,.expanded.gesture-active #message,.expanded.gesture-active #break-alert{visibility:hidden}
+
+.expanded.normal-table .player.active:before{background:#517900}
+.expanded.shot-active .player,.expanded.shot-active .live-set-score,.expanded.shot-active #message{visibility:hidden}
+#set-result{z-index:5}
+#again{z-index:5}
+.expanded #impact,.expanded #impact-left{z-index:4;transition:transform .28s cubic-bezier(.2,.85,.25,1);transform-origin:center}
+@media(prefers-reduced-motion:reduce){.expanded #impact,.expanded #impact-left{transition:none}}

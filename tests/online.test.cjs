@@ -97,3 +97,24 @@ test('slow preview writes never accumulate a queue of stale aim positions',async
  assert.equal(sent.length,2);assert.equal(sent[1].angle,.8);
  finish();
 });
+
+test('online replay stop immediately restores the live view without changing its deadline',()=>{
+ const {host}=pair(),live=host.live;
+ live.shoot(.3);live.launch();live.phase='aiming';live.deadline=host.now()+45000;
+ host.toggleReplay();assert.ok(host.replay);
+ const deadline=live.deadline;host.toggleReplay();
+ assert.equal(host.replay,null);assert.equal(host.live,live);assert.equal(live.deadline,deadline);
+});
+
+test('guest shot starts before a network reply and acknowledgement does not rewind its animation',()=>{
+ const {host,guest}=pair();host.live.state.turn=1;host.live.breaker=1;host.publish();
+ let request;guest.ref=p=>p;guest.d={set:(p,value)=>{request=JSON.parse(value);return Promise.resolve();}};
+ guest.live.angle=.2;guest.live.impact.y=.3;guest.shoot(.6);
+ assert.equal(guest.live.phase,'striking');assert.equal(guest.pending,true);
+ guest.live.launch();const velocity=guest.live.state.balls[0].vx;
+ host.command(1,request);
+ assert.equal(guest.pending,false);assert.equal(guest.live.phase,'moving');
+ assert.equal(guest.live.state.balls[0].vx,velocity);
+ host.live.phase='aiming';host.live.state.turn=0;host.publish();
+ assert.equal(guest.live.phase,'aiming');assert.equal(guest.live.state.turn,0);
+});

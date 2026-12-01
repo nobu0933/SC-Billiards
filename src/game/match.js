@@ -120,7 +120,8 @@
       if(this.replay||['break-alert','striking','moving','online-wait','ended'].includes(this.phase))return;
       if(this.state.break&&this.state.breakTimeLimit!==undefined)power=1;
       this.shotSeconds=this.remaining(now);
-      this.history.push({state:clone(this.state),phase:this.phase,angle:this.angle,power,impactY:this.impact.y});this.before=clone(this.state);
+      const before=clone(this.state);
+      this.history.push({state:before,phase:this.phase,angle:this.angle,power,impactY:this.impact.y});this.before=before;
       this.state.ballInHand=false;
       this.pendingImpactY=this.impact.y;this.impact={x:0,y:0};
       this.pendingPower=power;this.strikeTime=.12;this.phase='striking';
